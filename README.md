@@ -1,16 +1,44 @@
-# React + Vite
+# 大富翁
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+四人局大富翁。你对阵达达利亚、阿蕾奇诺和派蒙。用 React 和 Vite 写成，进度存在浏览器的 `localStorage` 里，刷新页面不会丢。
 
-Currently, two official plugins are available:
+## 本地运行
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+npm run dev
+```
 
-## React Compiler
+开发服务器的站点前缀是 `/monopoly/`，请打开：
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+[http://127.0.0.1:5173/monopoly/](http://127.0.0.1:5173/monopoly/)
 
-## Expanding the Oxlint configuration
+`localhost` 和 `127.0.0.1` 会被浏览器当成两个网站，存档不互通。选定一个地址后一直用它。
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+构建并预览：
+
+```bash
+npm run build
+npm run preview
+```
+
+## 怎么玩
+
+- 你先手。掷骰后顺时针走，经过起点领取 $200。
+- 双骰可以再动一次，连续三次双骰直接进监狱。
+- 无主地产可以按标价购买；不买就拍卖。
+- 凑齐同色且都未抵押后，可以建房。右侧「建房」和棋盘中间都会出现按钮。四栋房子再升旅馆，同一颜色要盖得一样多。
+- 铁路按拥有条数收租，公用事业按骰点 4 倍或 10 倍。
+- 可以抵押、赎回。所得税可选 $200，或总资产的 10%。
+- 付不起时先卖房、抵押；仍然不够就破产。
+- 右上角可以暂停电脑、结束本局，或开始新游戏。
+
+交易在你的回合里进行。同色组上还有房子时，要先卖掉才能拿去换。按标价买空地，或等价交换，电脑会答应。如果这块地能让你凑齐同色，或会拆掉对方已经凑齐的同色，就要加价。对方交易后至少留下 $50。交易栏会写明对方接不接受，以及大约还要加多少。
+
+## 部署到 GitHub Pages
+
+推送到 `main` 分支后，`.github/workflows/deploy.yml` 会构建并发布。页面地址是：
+
+`https://<用户名>.github.io/monopoly/`
+
+`vite.config.js` 里的 `base` 必须和仓库名一致。头像、图标使用这个前缀，不要写成域名根目录下的 `/avatars/...`。
