@@ -297,7 +297,11 @@ function BuildBoard({ state, myTurn, dispatch }) {
             const mine = own.owner === 0
             return (
               <div key={id} className="build-spot">
-                <span>{TILES[id].short}{mine ? ` · ${houseText(own.houses)}` : ' · 未拥有'}{own.mortgaged && mine ? ' · 已抵押' : ''}</span>
+                <span>
+                {TILES[id].short}
+                {mine ? ` · ${houseText(own.houses)}` : own.owner == null ? ' · 未拥有' : ` · 现主人 ${state.players[own.owner].name}`}
+                {own.mortgaged ? ' · 已抵押' : ''}
+              </span>
                 {canBuild(state, 0, id) && (
                   <button type="button" onClick={() => dispatch({ type: 'BUILD', tileId: id })}>
                     {own.houses === 4 ? '升旅馆' : '建房'} ${row.cost}
