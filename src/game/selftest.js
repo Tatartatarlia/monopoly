@@ -1,0 +1,187 @@
+import { CHANCE, CHEST, GROUPS, TILES } from './data.js'
+import { decide } from './ai.js'
+import { createGame, reduce, setRng } from './engine.js'
+import { loadGame, saveGame } from './storage.js'
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message)
+}
+
+function queueRng(values) {
+  const queue = [...values]
+  return () => {
+    if (queue.length === 0) return Math.random()
+    return (queue.shift() - 1) / 6
+  }
+}
+
+function checkBoard() {
+  assert(TILES.length === 40, 'board size')
+  assert(CHANCE.length === 16 && CHEST.length === 16, 'card decks')
+  assert(TILES[0].type === 'go', 'go')
+  assert(TILES[10].type === 'jail' && TILES[30].type === 'gotojail', 'jail')
+  assert(TILES[24].name.includes('伊利诺伊') && TILES[39].price === 400, 'named tiles')
+  assert(TILES[5].type === 'rail' && TILES[12].type === 'util' && TILES[4].type === 'tax', 'specials')
+  for (const [group, ids] of Object.entries(GROUPS)) {
+    for (const id of ids) assert(TILES[id].group === group, `${id} not in ${group}`)
+  }
+}
+
+function checkPassGoAndBuy() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.players[0].position = 39
+  setRng(queueRng([1, 1]))
+  state = reduce(state, { type: 'ROLL' })
+  state = reduce(state, { type: 'FINISH_MOVE' })
+  assert(state.players[0].position === 1, 'land mediterranean')
+  assert(state.players[0].money === 1700, 'salary')
+  assert(state.phase === 'buy' && state.doublesCount === 1, 'buy on double')
+  state = reduce(state, { type: 'BUY' })
+  assert(state.own[1].owner === 0 && state.players[0].money === 1640, 'bought')
+  state = reduce(state, { type: 'END_TURN' })
+  assert(state.current === 0 && state.phase === 'roll', 'extra turn')
+}
+
+function checkRent() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.own[1] = { owner: 1, houses: 0, mortgaged: false }
+  state.own[3] = { owner: 1, houses: 0, mortgaged: false }
+  state.players[0].position = 0
+  state.phase = 'moving'
+  state.pendingMove = { steps: 1, jail: false, special: null }
+  state.moveId = 2
+  state = reduce(state, { type: 'FINISH_MOVE' })
+  assert(state.players[0].money === 1496, `monopoly rent got ${state.players[0].money}`)
+  assert(state.players[1].money === 1504, 'owner paid')
+}
+
+function checkEvenBuild() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.phase = 'manage'
+  for (const id of [11, 13, 14]) state.own[id] = { owner: 0, houses: 0, mortgaged: false }
+  state = reduce(state, { type: 'BUILD', tileId: 11 })
+  assert(state.own[11].houses === 1 && state.own[13].houses === 0, 'first house')
+  const stuck = reduce(state, { type: 'BUILD', tileId: 11 })
+  assert(stuck === state, 'must build evenly')
+  state = reduce(state, { type: 'BUILD', tileId: 13 })
+  state = reduce(state, { type: 'BUILD', tileId: 14 })
+  assert(state.own[11].houses === 1 && state.own[13].houses === 1 && state.own[14].houses === 1, 'even houses')
+  assert(state.housesLeft === 29, 'bank houses')
+}
+
+function checkTriples() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.players[0].position = 8
+  setRng(queueRng([1, 1]))
+  state.own[12] = { owner: 0, houses: 0, mortgaged: false }
+  state = reduce(state, { type: 'ROLL' })
+  state = reduce(state, { type: 'FINISH_MOVE' })
+  assert(state.players[0].position === 10 && state.phase === 'manage' && !state.players[0].inJail, 'visit jail')
+  state = reduce(state, { type: 'END_TURN' })
+  assert(state.phase === 'roll' && state.current === 0, 'still my extra turn')
+  setRng(queueRng([1, 1]))
+  state = reduce(state, { type: 'ROLL' })
+  state = reduce(state, { type: 'FINISH_MOVE' })
+  assert(state.players[0].position === 12 && state.doublesCount === 2, 'second double')
+  state = reduce(state, { type: 'END_TURN' })
+  setRng(queueRng([1, 1]))
+  state = reduce(state, { type: 'ROLL' })
+  assert(state.pendingMove?.jail === true && state.doublesCount === 0, 'third double sends jail')
+  state = reduce(state, { type: 'FINISH_MOVE' })
+  assert(state.players[0].inJail && state.players[0].position === 10 && state.current === 1, 'in jail and turn passed')
+}
+
+function checkBankruptAndSave() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.phase = 'debt'
+  state.debt = { debtor: 0, amount: 100, creditor: 1, reason: '测试' }
+  state.players[0].money = 0
+  state = reduce(state, { type: 'BANKRUPT' })
+  assert(state.players[0].bankrupt && state.current !== 0, 'bankrupt leaves')
+  const memory = new Map()
+  globalThis.localStorage = {
+    getItem: (key) => (memory.has(key) ? memory.get(key) : null),
+    setItem: (key, value) => memory.set(key, String(value)),
+    removeItem: (key) => memory.delete(key),
+  }
+  saveGame(state)
+  const loaded = loadGame()
+  assert(loaded.players[0].bankrupt && loaded.version === 1, 'saved')
+}
+
+function buildingsHold(state) {
+  let houses = state.housesLeft
+  let hotels = state.hotelsLeft
+  for (const own of state.own) {
+    if (own.houses === 5) hotels += 1
+    else houses += own.houses
+    assert(own.houses >= 0 && own.houses <= 5, 'house range')
+    assert(own.owner == null || (own.owner >= 0 && own.owner <= 3), 'owner')
+  }
+  assert(houses === 32 && hotels === 12, `tokens ${houses}/${hotels}`)
+  for (const player of state.players) {
+    assert(player.money >= 0, 'negative money')
+    assert(player.position >= 0 && player.position < 40, 'position')
+  }
+  if (state.phase !== 'gameover') {
+    assert(!state.players[state.current].bankrupt, 'current bankrupt')
+  }
+  for (const player of state.players) {
+    if (!player.bankrupt) continue
+    assert(player.money === 0, 'broke cash')
+    assert(state.own.every((own) => own.owner !== state.players.indexOf(player)), 'broke still owns')
+  }
+}
+
+function simulate() {
+  setRng(Math.random)
+  let state = createGame()
+  state = structuredClone(state)
+  state.players.forEach((player) => {
+    player.isHuman = false
+  })
+  let last = ''
+  let repeats = 0
+  let steps = 0
+  for (; steps < 1800 && state.phase !== 'gameover'; steps += 1) {
+    const signature = [
+      state.phase,
+      state.current,
+      state.moveId,
+      state.doublesCount,
+      state.auction?.turn,
+      state.auction?.bid,
+      state.debt?.debtor,
+      state.debt?.amount,
+      state.players.map((player) => `${player.money}:${player.position}:${player.jailTurns}:${player.bankrupt ? 1 : 0}`).join('|'),
+      state.own.map((own) => `${own.owner}.${own.houses}.${own.mortgaged ? 1 : 0}`).join(','),
+    ].join('#')
+    repeats = signature === last ? repeats + 1 : 0
+    last = signature
+    if (repeats > 6) {
+      throw new Error(`stuck at ${state.phase} action ${JSON.stringify(decide(state))}`)
+    }
+    const next = state.phase === 'moving'
+      ? reduce(state, { type: 'FINISH_MOVE' })
+      : reduce(state, decide(state))
+    if (next === state) throw new Error(`noop ${state.phase} ${JSON.stringify(decide(state))}`)
+    buildingsHold(next)
+    state = next
+  }
+  console.log(`simulated ${steps} steps, phase=${state.phase}, alive=${state.players.filter((player) => !player.bankrupt).length}`)
+}
+
+checkBoard()
+checkPassGoAndBuy()
+checkRent()
+checkEvenBuild()
+checkTriples()
+checkBankruptAndSave()
+simulate()
+simulate()
+console.log('selftest ok')

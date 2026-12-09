@@ -1,0 +1,316 @@
+import { useEffect, useState } from 'react'
+import Avatar from './Avatar.jsx'
+import { GROUPS, GROUP_META, TILES, houseCost, mortgageValue, unmortgageCost } from '../game/data.js'
+import { pickBuild, reviewTrade } from '../game/ai.js'
+import {
+  calcRent,
+  canBuild,
+  canMortgage,
+  canSell,
+  canUnmortgage,
+  groupHasBuildings,
+  monopolyReady,
+  netWorth,
+  tradableProps,
+} from '../game/rules.js'
+
+const RENT_LABELS = ['空地', '一屋', '二屋', '三屋', '四屋', '旅馆']
+const COLOR_GROUPS = ['brown', 'lightblue', 'pink', 'orange', 'red', 'yellow', 'green', 'blue']
+
+function houseText(count) {
+  if (count >= 5) return '旅馆'
+  if (count === 0) return '空地'
+  return `${count} 栋`
+}
+
+function moneyInput(value, onChange, max) {
+  return (
+    <input
+      className="money-input"
+      type="number"
+      min="0"
+      max={max}
+      value={value}
+      onChange={(event) => onChange(Math.max(0, Math.floor(Number(event.target.value) || 0)))}
+    />
+  )
+}
+
+export default function Panel({ state, selected, dispatch, logRef }) {
+  const [to, setTo] = useState(1)
+  const [give, setGive] = useState([])
+  const [take, setTake] = useState([])
+  const [giveMoney, setGiveMoney] = useState(0)
+  const [takeMoney, setTakeMoney] = useState(0)
+  const [giveCard, setGiveCard] = useState(false)
+  const [takeCard, setTakeCard] = useState(false)
+
+  useEffect(() => {
+    if (state.players[to]?.bankrupt) {
+      const next = state.players.findIndex((player, index) => index !== 0 && !player.bankrupt)
+      if (next > 0) setTo(next)
+    }
+  }, [state, to])
+
+  const tile = selected == null ? null : TILES[selected]
+  const own = tile ? state.own[tile.id] : null
+  const me = state.players[0]
+  const myTurn = state.current === 0 && ['roll', 'manage', 'jail'].includes(state.phase) && !me.bankrupt
+  const raising = state.phase === 'debt' && state.debt?.debtor === 0
+  const canActOnTile = myTurn || raising
+  const tradeOpen = (myTurn || raising) && state.players.some((player, index) => index !== 0 && !player.bankrupt)
+
+  function toggle(list, setList, id) {
+    setList(list.includes(id) ? list.filter((item) => item !== id) : list.concat(id))
+  }
+
+  function submitTrade() {
+    dispatch({
+      type: 'TRADE',
+      trade: {
+        to,
+        giveMoney,
+        takeMoney,
+        giveProps: give,
+        takeProps: take,
+        giveCards: giveCard,
+        takeCards: takeCard,
+      },
+    })
+    setGive([])
+    setTake([])
+    setGiveMoney(0)
+    setTakeMoney(0)
+    setGiveCard(false)
+    setTakeCard(false)
+  }
+
+  const myProps = tradableProps(state, 0)
+  const theirProps = tradableProps(state, to)
+
+  return (
+    <aside className="side">
+      <section className="players">
+        {state.players.map((player, index) => {
+          const owned = state.own.map((item, id) => (item.owner === index ? id : -1)).filter((id) => id >= 0)
+          return (
+            <article key={index} className={`player ${state.current === index ? 'active' : ''} ${player.bankrupt ? 'out' : ''} ${index === 0 ? 'human' : ''}`}>
+              <header>
+                <span className="token portrait" style={{ boxShadow: `0 0 0 2px ${player.color}` }}>
+                  <Avatar index={index} size={42} />
+                </span>
+                <div>
+                  <strong>{player.name}</strong>
+                  <span>{player.bankrupt ? '已出局' : player.inJail ? `监狱 ${player.jailTurns}/3` : TILES[player.position].short}</span>
+                </div>
+                <b>${player.bankrupt ? 0 : player.money}</b>
+              </header>
+              <p className="worth">总资产 ${player.bankrupt ? 0 : netWorth(state, index)} · 地产 {owned.length}
+                {player.jailCards.length ? ` · 出狱卡 ${player.jailCards.length}` : ''}
+              </p>
+              <div className="owned-dots">
+                {owned.map((id) => (
+                  <i key={id} title={TILES[id].name} style={{ background: state.own[id].mortgaged ? '#bbb' : player.color }} />
+                ))}
+              </div>
+            </article>
+          )
+        })}
+      </section>
+
+      <section className="builds">
+        <h2>建房</h2>
+        <BuildBoard state={state} myTurn={myTurn} dispatch={dispatch} />
+      </section>
+
+      <section className="detail">
+        <h2>格子</h2>
+        {!tile && <p className="muted">点击棋盘上的格子，查看租金、买卖和抵押。</p>}
+        {tile && (
+          <>
+            <h3>{tile.name}</h3>
+            {tile.price ? <p>标价 ${tile.price}{tile.group ? ` · 抵押可得 $${mortgageValue(tile)}` : ''}</p> : <p>{tile.name}</p>}
+            {own?.owner != null && (
+              <p>主人：{state.players[own.owner].name}{own.mortgaged ? '（已抵押）' : ''}{own.houses ? ` · ${own.houses === 5 ? '旅馆' : `${own.houses} 栋房屋`}` : ''}</p>
+            )}
+            {tile.rent && (
+              <ul className="rent-list">
+                {RENT_LABELS.map((label, index) => {
+                  const monopoly = own?.owner != null && monopolyReady(state, own.owner, tile.group)
+                  const amount = index === 0 && monopoly ? tile.rent[0] * 2 : tile.rent[index]
+                  return <li key={label} className={own && own.houses === index ? 'on' : ''}>{label} ${amount}{index === 0 && monopoly ? ' · 垄断' : ''}</li>
+                })}
+              </ul>
+            )}
+            {tile.type === 'rail' && <p className="muted">拥有 1/2/3/4 条未抵押铁路时，租金 $25 / $50 / $100 / $200。</p>}
+            {tile.type === 'util' && <p className="muted">拥有 1 家按骰点 4 倍收租，两家都未抵押则按 10 倍。</p>}
+            {own && own.owner != null && own.owner !== state.current && !own.mortgaged && (tile.type === 'property' || tile.type === 'rail') && (
+              <p>当前租金 ${calcRent(state, tile.id, null)}</p>
+            )}
+            <div className="row-actions">
+              {myTurn && own?.owner === 0 && canBuild(state, 0, tile.id) && (
+                <button type="button" onClick={() => dispatch({ type: 'BUILD', tileId: tile.id })}>建造 ${houseCost(tile)}</button>
+              )}
+              {canActOnTile && own && canSell(state, raising ? 0 : state.current, tile.id) && (
+                <button type="button" onClick={() => dispatch({ type: 'SELL', tileId: tile.id })}>出售建筑 +${Math.floor(houseCost(tile) / 2)}</button>
+              )}
+              {canActOnTile && own && canMortgage(state, raising ? 0 : state.current, tile.id) && (
+                <button type="button" onClick={() => dispatch({ type: 'MORTGAGE', tileId: tile.id })}>抵押 +${mortgageValue(tile)}</button>
+              )}
+              {myTurn && own && canUnmortgage(state, 0, tile.id) && (
+                <button type="button" onClick={() => dispatch({ type: 'UNMORTGAGE', tileId: tile.id })}>赎回 ${unmortgageCost(tile)}</button>
+              )}
+            </div>
+            {myTurn && own?.owner === 0 && groupHasBuildings(state, tile.id) && <p className="muted">这一组还有建筑时，不能抵押或交易。建房必须先凑齐同色并保持数量均匀。</p>}
+            {myTurn && pickBuild(state, 0) != null && (
+              <button type="button" className="wide" onClick={() => dispatch({ type: 'BUILD_BATCH' })}>按推荐把房子建一轮</button>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="trade">
+        <h2>交易</h2>
+        {!tradeOpen && <p className="muted">轮到你行动，或你需要筹钱时，可以提议交易。同色组上有房子时要先卖掉，才能把地产拿出来换。</p>}
+        {tradeOpen && (
+          <>
+            <label className="field">
+              对象
+              <select value={to} onChange={(event) => { setTo(Number(event.target.value)); setTake([]) }}>
+                {state.players.map((player, index) => (
+                  index !== 0 && !player.bankrupt ? <option key={player.name} value={index}>{player.name}（${player.money}）</option> : null
+                ))}
+              </select>
+            </label>
+            <div className="trade-cols">
+              <div>
+                <h3>我给出</h3>
+                {moneyInput(giveMoney, setGiveMoney, me.money)}
+                {myProps.map((id) => (
+                  <label key={id} className="check"><input type="checkbox" checked={give.includes(id)} onChange={() => toggle(give, setGive, id)} />{TILES[id].short}{state.own[id].mortgaged ? '·押' : ''}</label>
+                ))}
+                {me.jailCards.length > 0 && (
+                  <label className="check"><input type="checkbox" checked={giveCard} onChange={() => setGiveCard(!giveCard)} />出狱卡</label>
+                )}
+              </div>
+              <div>
+                <h3>我想要</h3>
+                {moneyInput(takeMoney, setTakeMoney, state.players[to].money)}
+                {theirProps.map((id) => (
+                  <label key={id} className="check"><input type="checkbox" checked={take.includes(id)} onChange={() => toggle(take, setTake, id)} />{TILES[id].short}{state.own[id].mortgaged ? '·押' : ''}</label>
+                ))}
+                {state.players[to].jailCards.length > 0 && (
+                  <label className="check"><input type="checkbox" checked={takeCard} onChange={() => setTakeCard(!takeCard)} />出狱卡</label>
+                )}
+              </div>
+            </div>
+            <button type="button" className="wide" onClick={submitTrade}>提出交易</button>
+            <TradeHint
+              state={state}
+              to={to}
+              giveMoney={giveMoney}
+              takeMoney={takeMoney}
+              give={give}
+              take={take}
+              giveCard={giveCard}
+              takeCard={takeCard}
+            />
+          </>
+        )}
+      </section>
+
+      <section>
+        <h2>记录</h2>
+        <ol className="log" ref={logRef}>
+          {state.log.map((entry, index) => <li key={`${entry.t}-${index}`}>{entry.message}</li>)}
+        </ol>
+      </section>
+
+      <details className="rules">
+        <summary>规则摘要</summary>
+        <ul>
+          <li>顺时针前进。经过或停在起点领取 $200。</li>
+          <li>双骰可以再动一次；连续三次双骰直接进监狱。</li>
+          <li>无主地产可按标价购买。不买就由所有未出局玩家拍卖。</li>
+          <li>凑齐同色且都未抵押时，空地租金翻倍。建房要均匀，四栋房屋再升旅馆。</li>
+          <li>铁路按拥有数量收 $25/$50/$100/$200。公用事业按骰点 4 倍或 10 倍。</li>
+          <li>抵押获得半价，赎回再付 10% 利息。抵押后不收租，也不能在该组建房。</li>
+          <li>所得税可选 $200，或总资产的 10%。奢侈税 $100。</li>
+          <li>监狱可付 $50、使用出狱卡，或尝试掷出双骰。第三次仍失败必须付 $50 后移动。</li>
+          <li>付不起时先卖房、抵押。仍不够就破产，地产和现金归债权人。</li>
+          <li>只剩一人，或你主动结束时，按现金、地产和建筑结算排名。</li>
+        </ul>
+      </details>
+    </aside>
+  )
+}
+
+function TradeHint({ state, to, giveMoney, takeMoney, give, take, giveCard, takeCard }) {
+  const empty = give.length + take.length + giveMoney + takeMoney + (giveCard ? 1 : 0) + (takeCard ? 1 : 0) === 0
+  if (empty) {
+    return <p className="muted">按标价用现金买对方的空地，对方会答应。若这张牌能让你凑齐同色，或会拆掉对方已经凑齐的同色，就要加价。同色组里有房子时不能交易。</p>
+  }
+  const verdict = reviewTrade(state, {
+    from: 0,
+    to,
+    giveMoney,
+    takeMoney,
+    giveProps: give,
+    takeProps: take,
+    giveCards: giveCard ? 1 : 0,
+    takeCards: takeCard ? 1 : 0,
+  })
+  return <p className={verdict.ok ? 'trade-ok' : 'trade-no'}>{verdict.reason}</p>
+}
+
+function BuildBoard({ state, myTurn, dispatch }) {
+  const rows = COLOR_GROUPS.map((group) => {
+    const ids = GROUPS[group]
+    const owned = ids.filter((id) => state.own[id].owner === 0).length
+    return {
+      group,
+      ids,
+      owned,
+      ready: monopolyReady(state, 0, group),
+      cost: houseCost(TILES[ids[0]]),
+    }
+  }).filter((row) => row.owned > 0)
+  const anyBuild = rows.some((row) => row.ids.some((id) => canBuild(state, 0, id)))
+
+  if (!myTurn) {
+    return <p className="muted">轮到你时，在这里给已经凑齐的同色街道盖房子。四栋房子再升成旅馆，同一颜色要盖得一样多。</p>
+  }
+  if (rows.length === 0) {
+    return <p className="muted">你还没有街道。买齐同一颜色的全部地产后，建房按钮会出现在这里。</p>
+  }
+  return (
+    <div className="build-list">
+      {rows.map((row) => (
+        <div key={row.group} className="build-group">
+          <p className="build-title">
+            <i className="swatch" style={{ background: GROUP_META[row.group].color }} />
+            {GROUP_META[row.group].label}
+            {row.ready ? ` · 每栋 $${row.cost}` : ` · ${row.owned}/${row.ids.length}，还没凑齐`}
+          </p>
+          {row.ids.map((id) => {
+            const own = state.own[id]
+            const mine = own.owner === 0
+            return (
+              <div key={id} className="build-spot">
+                <span>{TILES[id].short}{mine ? ` · ${houseText(own.houses)}` : ' · 未拥有'}{own.mortgaged && mine ? ' · 已抵押' : ''}</span>
+                {canBuild(state, 0, id) && (
+                  <button type="button" onClick={() => dispatch({ type: 'BUILD', tileId: id })}>
+                    {own.houses === 4 ? '升旅馆' : '建房'} ${row.cost}
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      ))}
+      {!anyBuild && rows.some((row) => row.ready) && (
+        <p className="muted">同色已经凑齐。现金够支付造价，且这一组都没抵押时，就能盖下一栋。</p>
+      )}
+    </div>
+  )
+}
