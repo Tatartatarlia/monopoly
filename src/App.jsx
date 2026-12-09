@@ -92,6 +92,14 @@ export default function App() {
   }, [state.moveId, state.phase, dispatch])
 
   useEffect(() => {
+    if (state.phase !== 'debt' || state.debt?.debtor !== 0) return undefined
+    if (state.players[0].money >= state.debt.amount) return undefined
+    if (canRaiseFunds(state, 0)) return undefined
+    dispatch({ type: 'BANKRUPT' })
+    return undefined
+  }, [state, dispatch])
+
+  useEffect(() => {
     if (paused || state.phase === 'gameover' || state.phase === 'moving') return undefined
     const actor = actorIndex(state)
     if (state.players[actor]?.isHuman) return undefined
@@ -199,8 +207,9 @@ export default function App() {
       {state.phase === 'gameover' && (
         <div className="overlay">
           <article className="result">
-            <p>{state.reason === 'ended' ? '你结束了这局' : '只剩最后一位玩家'}</p>
-            <h2>总资产排名</h2>
+            <p>{state.reason === 'ended' ? '你结束了这局' : state.reason === 'broke' ? '你失败了' : '只剩最后一位玩家'}</p>
+            <h2>{state.reason === 'broke' ? '无法再筹钱' : '总资产排名'}</h2>
+            {state.reason === 'broke' && <p>房屋已经全部出售，地产也全部抵押，仍然付不起欠款。本局到此结束。</p>}
             <ol>
               {(state.rank || []).map((row, index) => (
                 <li key={row.index} className={row.index === 0 ? 'me' : ''}>
@@ -348,11 +357,12 @@ function Stage({ state, humanTurn, percent, bidText, setBidText, dispatch }) {
     return (
       <div className="stage">
         <p className="hint">你还差 ${Math.max(0, state.debt.amount - debtor.money)}，原因：{state.debt.reason}</p>
-        <p className="hint">在右侧卖掉房屋或抵押地产。点格子可以操作。</p>
         {debtor.money >= state.debt.amount && <button type="button" className="btn-go" onClick={() => dispatch({ type: 'RESOLVE_DEBT' })}>支付 ${state.debt.amount}</button>}
         {hotel != null && <button type="button" onClick={() => dispatch({ type: 'FORCE_HOTEL', tileId: hotel })}>银行房屋不足，折价卖掉旅馆</button>}
-        {!canRaiseFunds(state, 0) && debtor.money < state.debt.amount && (
-          <button type="button" className="danger" onClick={() => dispatch({ type: 'BANKRUPT' })}>宣告破产</button>
+        {!canRaiseFunds(state, 0) && debtor.money < state.debt.amount ? (
+          <p className="hint">房屋已经全部出售，地产也全部抵押，你付不起这笔钱。</p>
+        ) : (
+          <p className="hint">在右侧卖掉房屋或抵押地产。点格子可以操作。</p>
         )}
       </div>
     )

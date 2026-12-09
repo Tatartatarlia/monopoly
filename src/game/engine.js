@@ -875,6 +875,19 @@ function doBankrupt(state) {
   log(next, `${player.name} 破产出局，剩余资产交给${creditorName(next, debt.creditor)}`)
   const wasCurrent = next.current === debt.debtor
   next.debt = null
+  next.offer = null
+  next.offerReturn = null
+  if (debt.debtor === 0) {
+    next.phase = 'gameover'
+    next.reason = 'broke'
+    next.rank = rankings(next)
+    next.debtQueue = []
+    next.afterDebt = null
+    next.auction = null
+    next.pendingMove = null
+    log(next, '房屋已全部出售，地产已全部抵押，你仍然付不起，本局结束')
+    return next
+  }
   if (finishIfAlone(next)) return next
   if (wasCurrent) {
     next.doublesCount = 0

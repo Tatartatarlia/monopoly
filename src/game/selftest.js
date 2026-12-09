@@ -102,7 +102,14 @@ function checkBankruptAndSave() {
   state.debt = { debtor: 0, amount: 100, creditor: 1, reason: '测试' }
   state.players[0].money = 0
   state = reduce(state, { type: 'BANKRUPT' })
-  assert(state.players[0].bankrupt && state.current !== 0, 'bankrupt leaves')
+  assert(state.players[0].bankrupt && state.phase === 'gameover' && state.reason === 'broke', 'human loss ends the game')
+  let ai = createGame()
+  ai = structuredClone(ai)
+  ai.phase = 'debt'
+  ai.debt = { debtor: 1, amount: 100, creditor: 'bank', reason: '测试' }
+  ai.players[1].money = 0
+  ai = reduce(ai, { type: 'BANKRUPT' })
+  assert(ai.players[1].bankrupt && ai.phase !== 'gameover', 'ai bankrupt continues')
   const memory = new Map()
   globalThis.localStorage = {
     getItem: (key) => (memory.has(key) ? memory.get(key) : null),
