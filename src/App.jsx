@@ -95,8 +95,7 @@ export default function App() {
     if (paused || state.phase === 'gameover' || state.phase === 'moving') return undefined
     const actor = actorIndex(state)
     if (state.players[actor]?.isHuman) return undefined
-    const quietCashCard = state.phase === 'card' && !state.players[state.current]?.isHuman && ['money', 'repairs', 'payEach', 'collectEach'].includes(cardById(state.pendingCard?.id)?.type)
-    const base = state.phase === 'card' && !quietCashCard ? 1000 : 640
+    const base = 640
     const timer = setTimeout(() => {
       dispatch(decide(state))
     }, Math.max(140, Math.round(base * paceRef.current)))
@@ -131,8 +130,7 @@ export default function App() {
   const latest = state.log[state.log.length - 1]?.message || ''
   const percent = state.phase === 'tax' ? taxPercent(state, state.current) : 0
   const pending = state.pendingCard ? cardById(state.pendingCard.id) : null
-  const cashCard = pending && ['money', 'repairs', 'payEach', 'collectEach'].includes(pending.type)
-  const showCard = state.phase === 'card' && pending && (player.isHuman || !cashCard)
+  const showCard = state.phase === 'card' && pending && player.isHuman
 
   return (
     <div className="app">
