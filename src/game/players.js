@@ -1,4 +1,4 @@
-const base = import.meta.env.BASE_URL
+const base = import.meta.env?.BASE_URL || '/'
 
 export const PLAYER_META = [
   { name: '你', avatar: `${base}avatars/you.jpg`, color: '#d7263d', ink: '#fff' },

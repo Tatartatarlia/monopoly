@@ -1,4 +1,4 @@
-import { pickBuild, reviewTrade } from './ai.js'
+import { describeOffer, pickBuild, reviewTrade } from './ai.js'
 import {
   CHEST,
   CHANCE,
@@ -91,6 +91,11 @@ export function createGame() {
     moveId: 1,
     reason: null,
     rank: null,
+    offer: null,
+    offerReturn: null,
+    tradeAsked: false,
+    tradeBlocks: {},
+    turnCount: 0,
   }
 }
 
@@ -149,6 +154,8 @@ function finishIfAlone(state) {
 
 function endTurn(state) {
   if (state.phase === 'gameover') return
+  state.tradeAsked = false
+  state.turnCount = (state.turnCount || 0) + 1
   if (finishIfAlone(state)) return
   const player = state.players[state.current]
   if (state.doublesCount > 0 && !player.inJail && !player.bankrupt) {
@@ -880,6 +887,118 @@ function doBankrupt(state) {
   return next
 }
 
+function applyExchange(state, trade) {
+  const { from, to, giveMoney, takeMoney, giveProps, takeProps, giveCards, takeCards } = trade
+  state.players[from].money += takeMoney - giveMoney
+  state.players[to].money += giveMoney - takeMoney
+  giveProps.forEach((id) => {
+    state.own[id].owner = to
+  })
+  takeProps.forEach((id) => {
+    state.own[id].owner = from
+  })
+  if (giveCards) state.players[to].jailCards.push(state.players[from].jailCards.pop())
+  if (takeCards) state.players[from].jailCards.push(state.players[to].jailCards.pop())
+}
+
+function tradeProblem(state, trade) {
+  const { from, to, giveMoney, takeMoney, giveProps, takeProps, giveCards, takeCards } = trade
+  if (from == null || to == null || from === to) return '交易没有达成'
+  if (state.players[from].bankrupt || state.players[to].bankrupt) return '交易没有达成：对方已经破产'
+  if (giveProps.some((id) => takeProps.includes(id))) return '交易没有达成'
+  if (giveMoney > state.players[from].money || takeMoney > state.players[to].money) return '交易没有达成：现金不够'
+  if ((giveCards && state.players[from].jailCards.length < 1) || (takeCards && state.players[to].jailCards.length < 1)) {
+    return '交易没有达成：没有可交换的出狱卡'
+  }
+  if (giveProps.some((id) => state.own[id]?.owner !== from || groupHasBuildings(state, id))) {
+    return '交易没有达成：给出的地产不能交易'
+  }
+  if (takeProps.some((id) => state.own[id]?.owner !== to || groupHasBuildings(state, id))) {
+    return '交易没有达成：想换的地产不能交易'
+  }
+  if (giveProps.length + takeProps.length + giveMoney + takeMoney + giveCards + takeCards === 0) return '交易没有达成'
+  return null
+}
+
+function normalizeTrade(trade) {
+  if (!trade) return null
+  return {
+    from: trade.from,
+    to: trade.to,
+    giveMoney: Math.max(0, Math.floor(Number(trade.giveMoney) || 0)),
+    takeMoney: Math.max(0, Math.floor(Number(trade.takeMoney) || 0)),
+    giveProps: [...new Set(trade.giveProps || [])],
+    takeProps: [...new Set(trade.takeProps || [])],
+    giveCards: trade.giveCards ? 1 : 0,
+    takeCards: trade.takeCards ? 1 : 0,
+  }
+}
+
+function blockOffer(state, from, tileIds) {
+  if (!state.tradeBlocks) state.tradeBlocks = {}
+  const until = (state.turnCount || 0) + 8
+  tileIds.forEach((id) => {
+    state.tradeBlocks[`${from}:${id}`] = until
+  })
+}
+
+function closeOffer(state) {
+  const back = state.offerReturn || 'roll'
+  state.offer = null
+  state.offerReturn = null
+  state.phase = back
+}
+
+function doOffer(state, trade) {
+  if (!managePhase(state)) return state
+  const proposal = normalizeTrade(trade)
+  if (!proposal || proposal.from !== state.current || state.players[proposal.from].isHuman) return state
+  if (state.tradeAsked) return state
+  const next = structuredClone(state)
+  next.tradeAsked = true
+  const problem = tradeProblem(next, proposal)
+  if (problem || !reviewTrade(next, proposal).ok) {
+    blockOffer(next, proposal.from, proposal.takeProps)
+    log(next, `${next.players[proposal.from].name} 想换地，但这笔报价没有谈成`)
+    return next
+  }
+  if (next.players[proposal.to].isHuman) {
+    next.offer = proposal
+    next.offerReturn = state.phase
+    next.phase = 'offer'
+    log(next, describeOffer(proposal, next))
+    return next
+  }
+  applyExchange(next, proposal)
+  log(next, `${describeOffer(proposal, next)}，双方同意`)
+  return next
+}
+
+function doOfferAccept(state) {
+  if (state.phase !== 'offer' || !state.offer) return state
+  const next = structuredClone(state)
+  const proposal = next.offer
+  const problem = tradeProblem(next, proposal)
+  if (problem) {
+    log(next, problem)
+    closeOffer(next)
+    return next
+  }
+  applyExchange(next, proposal)
+  log(next, `你接受了${next.players[proposal.from].name}的交易`)
+  closeOffer(next)
+  return next
+}
+
+function doOfferDecline(state) {
+  if (state.phase !== 'offer' || !state.offer) return state
+  const next = structuredClone(state)
+  blockOffer(next, next.offer.from, next.offer.takeProps)
+  log(next, `你拒绝了${next.players[next.offer.from].name}的交易`)
+  closeOffer(next)
+  return next
+}
+
 function doTrade(state, trade) {
   const humanTurn = state.current === 0 && managePhase(state)
   const humanDebt = state.phase === 'debt' && state.debt?.debtor === 0
@@ -917,16 +1036,7 @@ function doTrade(state, trade) {
     log(next, verdict.reason)
     return next
   }
-  next.players[0].money += takeMoney - giveMoney
-  next.players[to].money += giveMoney - takeMoney
-  giveProps.forEach((id) => {
-    next.own[id].owner = to
-  })
-  takeProps.forEach((id) => {
-    next.own[id].owner = 0
-  })
-  if (giveCards) next.players[to].jailCards.push(next.players[0].jailCards.pop())
-  if (takeCards) next.players[0].jailCards.push(next.players[to].jailCards.pop())
+  applyExchange(next, proposal)
   log(next, `${next.players[to].name} 接受了交易`)
   maybeAutoPay(next)
   return next
@@ -995,6 +1105,12 @@ export function reduce(state, action) {
       return doBankrupt(state)
     case 'TRADE':
       return doTrade(state, action.trade)
+    case 'OFFER':
+      return doOffer(state, action.trade)
+    case 'OFFER_ACCEPT':
+      return doOfferAccept(state)
+    case 'OFFER_DECLINE':
+      return doOfferDecline(state)
     case 'END_TURN':
       return doEndTurn(state)
     case 'END_GAME':

@@ -138,6 +138,61 @@ function buildingsHold(state) {
   }
 }
 
+function checkAiBuildAndTrade() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.current = 1
+  state.players[1].money = 500
+  state.own[1] = { owner: 1, houses: 0, mortgaged: false }
+  state.own[3] = { owner: 1, houses: 0, mortgaged: false }
+  assert(decide(state).type === 'BUILD_BATCH', 'ai builds a set')
+  state = reduce(state, decide(state))
+  assert(state.own[1].houses === 2 && state.own[3].houses === 2, `built evenly ${state.own[1].houses}/${state.own[3].houses}`)
+  assert(state.players[1].money >= 160, 'kept a cash reserve')
+  state.players[1].money = 200
+  state.own[1].houses = 0
+  state.own[3].houses = 0
+  assert(decide(state).type === 'ROLL', 'too poor to build')
+
+  state = createGame()
+  state = structuredClone(state)
+  state.current = 1
+  state.players[1].money = 800
+  state.own[1] = { owner: 1, houses: 0, mortgaged: false }
+  state.own[3] = { owner: 0, houses: 0, mortgaged: false }
+  const offer = decide(state)
+  assert(offer.type === 'OFFER' && offer.trade.takeProps[0] === 3, 'asks for the missing lot')
+  assert(offer.trade.giveProps.length === 0 && offer.trade.giveMoney >= 60, 'pays cash')
+  state = reduce(state, offer)
+  assert(state.phase === 'offer' && state.offer.to === 0, 'human confirms')
+  const price = state.offer.giveMoney
+  state = reduce(state, { type: 'OFFER_ACCEPT' })
+  assert(state.phase === 'roll' && state.own[3].owner === 1, 'accepted')
+  assert(state.players[0].money === 1500 + price, 'human paid')
+
+  state = createGame()
+  state = structuredClone(state)
+  state.current = 1
+  state.players[1].money = 800
+  state.own[1] = { owner: 1, houses: 0, mortgaged: false }
+  state.own[3] = { owner: 0, houses: 0, mortgaged: false }
+  state = reduce(state, decide(state))
+  state = reduce(state, { type: 'OFFER_DECLINE' })
+  assert(state.phase === 'roll' && state.own[3].owner === 0, 'declined')
+  assert(decide(state).type === 'ROLL', 'does not ask again immediately')
+
+  state = createGame()
+  state = structuredClone(state)
+  state.current = 1
+  state.players[1].money = 800
+  state.players[2].isHuman = false
+  state.own[1] = { owner: 1, houses: 0, mortgaged: false }
+  state.own[3] = { owner: 2, houses: 0, mortgaged: false }
+  state = reduce(state, decide(state))
+  assert(state.phase === 'roll' && state.own[3].owner === 1, 'ai trade settles in the log')
+  assert(state.players[2].money > 1500, 'seller was paid')
+}
+
 function simulate() {
   setRng(Math.random)
   let state = createGame()
@@ -182,6 +237,7 @@ checkRent()
 checkEvenBuild()
 checkTriples()
 checkBankruptAndSave()
+checkAiBuildAndTrade()
 simulate()
 simulate()
 console.log('selftest ok')

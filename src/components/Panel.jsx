@@ -171,7 +171,7 @@ export default function Panel({ state, selected, dispatch, logRef }) {
 
       <section className="trade">
         <h2>交易</h2>
-        {!tradeOpen && <p className="muted">轮到你行动，或你需要筹钱时，可以提议交易。同色组上有房子时要先卖掉，才能把地产拿出来换。</p>}
+        {!tradeOpen && <p className="muted">轮到你行动，或你需要筹钱时，可以提议交易。电脑只差一块地就能凑齐同色时，也会来找你，弹窗里可以拒绝。同色组上有房子时要先卖掉，才能把地产拿出来换。</p>}
         {tradeOpen && (
           <>
             <label className="field">
@@ -232,7 +232,8 @@ export default function Panel({ state, selected, dispatch, logRef }) {
           <li>顺时针前进。经过或停在起点领取 $200。</li>
           <li>双骰可以再动一次；连续三次双骰直接进监狱。</li>
           <li>无主地产可按标价购买。不买就由所有未出局玩家拍卖。</li>
-          <li>凑齐同色且都未抵押时，空地租金翻倍。建房要均匀，四栋房屋再升旅馆。</li>
+          <li>凑齐同色且都未抵押时，空地租金翻倍。建房要均匀，四栋房屋再升旅馆。电脑凑齐后会盖房，并留下大约 $160。</li>
+          <li>电脑只差一块同色地时会主动提议交易。向你提议时可以拒绝。</li>
           <li>铁路按拥有数量收 $25/$50/$100/$200。公用事业按骰点 4 倍或 10 倍。</li>
           <li>抵押获得半价，赎回再付 10% 利息。抵押后不收租，也不能在该组建房。</li>
           <li>所得税可选 $200，或总资产的 10%。奢侈税 $100。</li>

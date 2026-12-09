@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Board from './components/Board.jsx'
 import Die from './components/Dice.jsx'
 import Panel from './components/Panel.jsx'
-import { actorIndex, decide } from './game/ai.js'
+import { actorIndex, decide, describeOffer } from './game/ai.js'
 import { TILES, cardById, houseCost } from './game/data.js'
 import { createGame, reduce } from './game/engine.js'
 import { canBuild, canRaiseFunds, stuckHotelId, taxPercent } from './game/rules.js'
@@ -172,6 +172,20 @@ export default function App() {
         <Panel state={state} selected={selected} dispatch={dispatch} logRef={logRef} />
       </div>
 
+      {state.phase === 'offer' && state.offer && (
+        <div className="overlay">
+          <article className="result">
+            <p>交易提议</p>
+            <h2>{describeOffer(state.offer, state)}</h2>
+            <p>拒绝之后，对方不会马上用同样的条件再来。</p>
+            <div className="row-actions center-row">
+              <button type="button" className="btn-go" onClick={() => dispatch({ type: 'OFFER_ACCEPT' })}>接受</button>
+              <button type="button" onClick={() => dispatch({ type: 'OFFER_DECLINE' })}>拒绝</button>
+            </div>
+          </article>
+        </div>
+      )}
+
       {showCard && (
         <div className="overlay">
           <article className={`play-card ${state.pendingCard.deck}`}>
@@ -235,6 +249,7 @@ function BuildShortcuts({ state, dispatch }) {
 }
 
 function Stage({ state, humanTurn, percent, bidText, setBidText, dispatch }) {
+  if (state.phase === 'offer') return <p className="hint">有人向你提议交易</p>
   if (state.phase === 'moving') return <p className="hint">棋子移动中</p>
   if (state.phase === 'gameover') return null
 

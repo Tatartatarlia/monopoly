@@ -1,7 +1,8 @@
 import { GROUPS, TILES, houseCost } from './data.js'
-import { canBuild, canMortgage, canSell, monopolyReady, netWorth, stuckHotelId, taxPercent } from './rules.js'
+import { canBuild, canMortgage, canSell, groupHasBuildings, monopolyReady, netWorth, stuckHotelId, taxPercent } from './rules.js'
 
 export function actorIndex(state) {
+  if (state.phase === 'offer' && state.offer) return state.offer.to
   if (state.phase === 'auction' && state.auction) return state.auction.turn
   if (state.phase === 'debt' && state.debt) return state.debt.debtor
   return state.current
@@ -53,15 +54,16 @@ export function maxBid(state, playerIndex, tileId) {
 
 export function pickBuild(state, playerIndex) {
   const player = state.players[playerIndex]
-  const reserve = player.money > 1100 ? 180 : 320
+  const reserve = 160
   let best = null
   let bestScore = -1
   for (let id = 0; id < 40; id += 1) {
     if (!canBuild(state, playerIndex, id)) continue
     const tile = TILES[id]
+    const houses = state.own[id].houses
+    if (houses >= 2 && player.money < 700) continue
     const cost = houseCost(tile)
     if (player.money - cost < reserve) continue
-    const houses = state.own[id].houses
     const next = tile.rent[houses + 1]
     const current = houses === 0 ? tile.rent[0] * 2 : tile.rent[houses]
     const score = (next - current) / cost
@@ -156,10 +158,9 @@ function lossValue(state, tileId, playerIndex, receiver) {
   return value
 }
 
-export function reviewTrade(state, trade) {
+function scoreTrade(state, trade) {
   const ai = trade.to
-  const name = state.players[ai].name
-  let score = trade.giveMoney - trade.takeMoney
+  let score = (trade.giveMoney || 0) - (trade.takeMoney || 0)
   score += (trade.giveCards ? 50 : 0)
   score -= (trade.takeCards ? 50 : 0)
   let breaksSet = false
@@ -167,7 +168,7 @@ export function reviewTrade(state, trade) {
   for (const id of trade.giveProps || []) score += gainValue(state, id, ai)
   for (const id of trade.takeProps || []) {
     const tile = TILES[id]
-    if (tile.type === 'property') {
+    if (tile?.type === 'property') {
       const have = ownedInGroup(state, ai, tile.group)
       const youHave = ownedInGroup(state, trade.from, tile.group)
       if (have === GROUPS[tile.group].length) breaksSet = true
@@ -175,7 +176,13 @@ export function reviewTrade(state, trade) {
     }
     score -= lossValue(state, id, ai, trade.from)
   }
-  const cashAfter = state.players[ai].money + trade.giveMoney - trade.takeMoney
+  const cashAfter = state.players[ai].money + (trade.giveMoney || 0) - (trade.takeMoney || 0)
+  return { score, cashAfter, breaksSet, completesYou }
+}
+
+export function reviewTrade(state, trade) {
+  const name = state.players[trade.to].name
+  const { score, cashAfter, breaksSet, completesYou } = scoreTrade(state, trade)
   if (trade.takeMoney > 0 && cashAfter < 50) {
     return { ok: false, reason: `${name} 交易后至少要留下 $50` }
   }
@@ -183,6 +190,127 @@ export function reviewTrade(state, trade) {
   const gap = Math.ceil(-score / 10) * 10
   const why = breaksSet ? '这会拆掉已凑齐的同色' : completesYou ? '这会让你凑齐同色' : '觉得不太划算'
   return { ok: false, reason: `${name}${why}。你再加大约 $${gap} 就会答应` }
+}
+
+function keepsCash(state, buyer, giveMoney) {
+  return state.players[buyer].money - giveMoney >= 50
+}
+
+function buyerSurplus(state, trade) {
+  let cost = trade.giveMoney
+  for (const id of trade.giveProps) cost += lossValue(state, id, trade.from, trade.to)
+  return gainValue(state, trade.takeProps[0], trade.from) - cost
+}
+
+function pricedOffer(state, buyer, seller, wanted, giveProps) {
+  const draft = {
+    from: buyer,
+    to: seller,
+    giveMoney: 0,
+    takeMoney: 0,
+    giveProps,
+    takeProps: [wanted],
+    giveCards: 0,
+    takeCards: 0,
+  }
+  const { score } = scoreTrade(state, draft)
+  const giveMoney = score >= 0 ? 0 : Math.ceil(-score / 10) * 10
+  return { ...draft, giveMoney }
+}
+
+function offerWorks(state, trade) {
+  if (trade.giveMoney === 0 && trade.giveProps.length === 0) return false
+  if (!keepsCash(state, trade.from, trade.giveMoney)) return false
+  return buyerSurplus(state, trade) >= 0
+}
+
+function swapPiece(state, buyer, seller, wanted) {
+  const wantedGroup = TILES[wanted].group
+  for (const group of Object.keys(GROUPS)) {
+    if (group === 'rail' || group === 'util' || group === wantedGroup) continue
+    const ids = GROUPS[group]
+    const owned = ids.filter((id) => state.own[id].owner === seller).length
+    if (owned !== ids.length - 1) continue
+    const missing = ids.find((id) => state.own[id].owner !== seller)
+    if (state.own[missing].owner !== buyer) continue
+    if (groupHasBuildings(state, missing)) continue
+    const buyerOwned = ids.filter((id) => state.own[id].owner === buyer).length
+    if (buyerOwned >= ids.length - 1) continue
+    return missing
+  }
+  return null
+}
+
+function sparePieces(state, buyer) {
+  const list = []
+  for (let id = 0; id < 40; id += 1) {
+    if (state.own[id].owner !== buyer) continue
+    const tile = TILES[id]
+    if (!tile?.price || groupHasBuildings(state, id)) continue
+    if (tile.type === 'property') {
+      const ids = GROUPS[tile.group]
+      const count = ids.filter((item) => state.own[item].owner === buyer).length
+      if (count >= ids.length - 1) continue
+    }
+    list.push(id)
+  }
+  return list
+}
+
+export function proposeTrade(state, buyer) {
+  const player = state.players[buyer]
+  if (!player || player.bankrupt || player.isHuman) return null
+  const blocks = state.tradeBlocks || {}
+  const turn = state.turnCount || 0
+  let cashBest = null
+  let cashRank = -Infinity
+  let otherBest = null
+  let otherRank = -Infinity
+  for (const group of Object.keys(GROUPS)) {
+    if (group === 'rail' || group === 'util') continue
+    const ids = GROUPS[group]
+    const owned = ids.filter((id) => state.own[id].owner === buyer).length
+    if (owned !== ids.length - 1) continue
+    const wanted = ids.find((id) => state.own[id].owner !== buyer)
+    const seller = state.own[wanted].owner
+    if (seller == null || state.players[seller].bankrupt) continue
+    if (groupHasBuildings(state, wanted)) continue
+    if ((blocks[`${buyer}:${wanted}`] || 0) > turn) continue
+    const cash = pricedOffer(state, buyer, seller, wanted, [])
+    if (offerWorks(state, cash)) {
+      const rank = buyerSurplus(state, cash)
+      if (rank > cashRank) {
+        cashBest = cash
+        cashRank = rank
+      }
+      continue
+    }
+    const extras = []
+    const swap = swapPiece(state, buyer, seller, wanted)
+    if (swap != null) extras.push(swap)
+    else extras.push(...sparePieces(state, buyer))
+    for (const extra of extras) {
+      const trade = pricedOffer(state, buyer, seller, wanted, [extra])
+      if (!offerWorks(state, trade)) continue
+      const rank = buyerSurplus(state, trade)
+      if (rank > otherRank) {
+        otherBest = trade
+        otherRank = rank
+      }
+    }
+  }
+  return cashBest || otherBest
+}
+
+export function describeOffer(trade, state) {
+  const buyer = state.players[trade.from].name
+  const wanted = trade.takeProps.map((id) => TILES[id].name).join('、')
+  const bits = []
+  if (trade.giveProps?.length) bits.push(trade.giveProps.map((id) => TILES[id].name).join('、'))
+  if (trade.giveMoney) bits.push(`$${trade.giveMoney}`)
+  const pay = bits.join('和') || '现有的条件'
+  if (trade.to === 0) return `${buyer}想用 ${pay} 换你的${wanted}`
+  return `${buyer}用 ${pay} 向${state.players[trade.to].name}换${wanted}`
 }
 
 export function willAcceptTrade(state, trade) {
@@ -205,6 +333,10 @@ export function decide(state) {
   const phase = state.phase
   if (phase === 'roll' || phase === 'manage' || phase === 'jail') {
     if (pickBuild(state, state.current) != null) return { type: 'BUILD_BATCH' }
+    if (!state.tradeAsked && !state.players[state.current].isHuman) {
+      const trade = proposeTrade(state, state.current)
+      if (trade) return { type: 'OFFER', trade }
+    }
   }
   if (phase === 'roll') return { type: 'ROLL' }
   if (phase === 'jail') return jailAction(state)
