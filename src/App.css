@@ -330,6 +330,8 @@ button.danger {
 .build-title { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 13px; font-weight: 800; }
 .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .build-spot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; margin-top: 4px; }
+.build-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.build-actions button { font-size: 12px; padding: 4px 6px; }
 .trade-ok { color: #1b7f3b; font-size: 13px; }
 .trade-no { color: #9a3412; font-size: 13px; }
 .build-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 460px; }

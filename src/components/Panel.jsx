@@ -120,7 +120,7 @@ export default function Panel({ state, selected, dispatch, logRef }) {
 
       <section className="builds">
         <h2>建房</h2>
-        <BuildBoard state={state} myTurn={myTurn} dispatch={dispatch} />
+        <BuildBoard state={state} myTurn={myTurn} canAct={canActOnTile} dispatch={dispatch} />
       </section>
 
       <section className="detail">
@@ -161,7 +161,8 @@ export default function Panel({ state, selected, dispatch, logRef }) {
                 <button type="button" onClick={() => dispatch({ type: 'UNMORTGAGE', tileId: tile.id })}>赎回 ${unmortgageCost(tile)}</button>
               )}
             </div>
-            {myTurn && own?.owner === 0 && groupHasBuildings(state, tile.id) && <p className="muted">这一组还有建筑时，不能抵押或交易。建房必须先凑齐同色并保持数量均匀。</p>}
+            {(myTurn || raising) && own?.owner === 0 && own.houses > 0 && <p className="muted">这块地上还有房子，卖掉后才能抵押。</p>}
+            {(myTurn || raising) && own?.owner === 0 && groupHasBuildings(state, tile.id) && <p className="muted">同色组还有建筑时不能交易。建房必须先凑齐同色并保持数量均匀。</p>}
             {myTurn && pickBuild(state, 0) != null && (
               <button type="button" className="wide" onClick={() => dispatch({ type: 'BUILD_BATCH' })}>按推荐把房子建一轮</button>
             )}
@@ -264,25 +265,34 @@ function TradeHint({ state, to, giveMoney, takeMoney, give, take, giveCard, take
   return <p className={verdict.ok ? 'trade-ok' : 'trade-no'}>{verdict.reason}</p>
 }
 
-function BuildBoard({ state, myTurn, dispatch }) {
+function lotStatus(state, id) {
+  const own = state.own[id]
+  const bits = [TILES[id].short]
+  if (own.owner == null) bits.push('未拥有')
+  else if (own.owner === 0) bits.push(houseText(own.houses))
+  else bits.push(`现主人 ${state.players[own.owner].name}`, houseText(own.houses))
+  if (own.mortgaged) bits.push('已抵押')
+  return bits.join(' · ')
+}
+
+function BuildBoard({ state, myTurn, canAct, dispatch }) {
   const rows = COLOR_GROUPS.map((group) => {
     const ids = GROUPS[group]
     const owned = ids.filter((id) => state.own[id].owner === 0).length
+    const houses = ids.some((id) => state.own[id].houses > 0)
     return {
       group,
       ids,
       owned,
+      houses,
       ready: monopolyReady(state, 0, group),
       cost: houseCost(TILES[ids[0]]),
     }
-  }).filter((row) => row.owned > 0)
+  }).filter((row) => row.owned > 0 || row.houses)
   const anyBuild = rows.some((row) => row.ids.some((id) => canBuild(state, 0, id)))
 
-  if (!myTurn) {
-    return <p className="muted">轮到你时，在这里给已经凑齐的同色街道盖房子。四栋房子再升成旅馆，同一颜色要盖得一样多。</p>
-  }
   if (rows.length === 0) {
-    return <p className="muted">你还没有街道。买齐同一颜色的全部地产后，建房按钮会出现在这里。</p>
+    return <p className="muted">目前还没有房屋。买到街道后，这里会一直显示每块地的房子。</p>
   }
   return (
     <div className="build-list">
@@ -291,29 +301,37 @@ function BuildBoard({ state, myTurn, dispatch }) {
           <p className="build-title">
             <i className="swatch" style={{ background: GROUP_META[row.group].color }} />
             {GROUP_META[row.group].label}
-            {row.ready ? ` · 每栋 $${row.cost}` : ` · ${row.owned}/${row.ids.length}，还没凑齐`}
+            {row.ready ? ` · 每栋 $${row.cost}` : ` · 你拥有 ${row.owned}/${row.ids.length}`}
           </p>
           {row.ids.map((id) => {
             const own = state.own[id]
-            const mine = own.owner === 0
+            const tile = TILES[id]
             return (
               <div key={id} className="build-spot">
-                <span>
-                {TILES[id].short}
-                {mine ? ` · ${houseText(own.houses)}` : own.owner == null ? ' · 未拥有' : ` · 现主人 ${state.players[own.owner].name}`}
-                {own.mortgaged ? ' · 已抵押' : ''}
-              </span>
-                {canBuild(state, 0, id) && (
-                  <button type="button" onClick={() => dispatch({ type: 'BUILD', tileId: id })}>
-                    {own.houses === 4 ? '升旅馆' : '建房'} ${row.cost}
-                  </button>
-                )}
+                <span>{lotStatus(state, id)}</span>
+                <span className="build-actions">
+                  {myTurn && canBuild(state, 0, id) && (
+                    <button type="button" onClick={() => dispatch({ type: 'BUILD', tileId: id })}>
+                      {own.houses === 4 ? '升旅馆' : '建房'} ${row.cost}
+                    </button>
+                  )}
+                  {canAct && canSell(state, 0, id) && (
+                    <button type="button" onClick={() => dispatch({ type: 'SELL', tileId: id })}>
+                      出售 +${Math.floor(houseCost(tile) / 2)}
+                    </button>
+                  )}
+                  {canAct && canMortgage(state, 0, id) && (
+                    <button type="button" onClick={() => dispatch({ type: 'MORTGAGE', tileId: id })}>
+                      抵押 +${mortgageValue(tile)}
+                    </button>
+                  )}
+                </span>
               </div>
             )
           })}
         </div>
       ))}
-      {!anyBuild && rows.some((row) => row.ready) && (
+      {myTurn && !anyBuild && rows.some((row) => row.ready) && (
         <p className="muted">同色已经凑齐。现金够支付造价，且这一组都没抵押时，就能盖下一栋。</p>
       )}
     </div>

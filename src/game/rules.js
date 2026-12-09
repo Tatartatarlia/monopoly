@@ -80,7 +80,7 @@ export function canMortgage(state, playerIndex, tileId) {
   if (!tile?.price) return false
   const own = state.own[tileId]
   if (!own || own.owner !== playerIndex || own.mortgaged) return false
-  if (tile.type === 'property' && GROUPS[tile.group].some((id) => state.own[id].houses > 0)) return false
+  if (tile.type === 'property' && own.houses > 0) return false
   return true
 }
 

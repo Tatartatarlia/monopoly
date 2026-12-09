@@ -145,6 +145,20 @@ function buildingsHold(state) {
   }
 }
 
+function checkMortgageAfterSell() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.phase = 'manage'
+  state.current = 0
+  state.own[1] = { owner: 0, houses: 1, mortgaged: false }
+  state.own[3] = { owner: 0, houses: 1, mortgaged: false }
+  state.housesLeft = 30
+  state = reduce(state, { type: 'SELL', tileId: 1 })
+  assert(state.own[1].houses === 0 && state.own[3].houses === 1, 'sold the house')
+  state = reduce(state, { type: 'MORTGAGE', tileId: 1 })
+  assert(state.own[1].mortgaged && state.players[0].money === 1500 + 25 + 30, `mortgage after sell got ${state.players[0].money}`)
+}
+
 function checkAiBuildAndTrade() {
   let state = createGame()
   state = structuredClone(state)
@@ -244,6 +258,7 @@ checkRent()
 checkEvenBuild()
 checkTriples()
 checkBankruptAndSave()
+checkMortgageAfterSell()
 checkAiBuildAndTrade()
 simulate()
 simulate()
