@@ -145,6 +145,31 @@ function buildingsHold(state) {
   }
 }
 
+function checkHopelessDebt() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.phase = 'debt'
+  state.debt = { debtor: 0, amount: 400, creditor: 1, reason: '租金' }
+  state.players[0].money = 50
+  state.own[1] = { owner: 0, houses: 1, mortgaged: false }
+  state.own[3] = { owner: 0, houses: 0, mortgaged: false }
+  state.housesLeft = 31
+  state = reduce(state, { type: 'BANKRUPT' })
+  assert(state.phase === 'gameover' && state.reason === 'broke', 'ends before the player clicks')
+  assert(state.own[1].houses === 0 && state.own[1].mortgaged && state.own[1].owner === 1, 'liquidated then transferred')
+  assert(state.housesLeft === 32, 'house returned to the bank')
+  assert(state.players[1].money === 1500 + 50 + 25 + 60, `creditor cash ${state.players[1].money}`)
+
+  let able = createGame()
+  able = structuredClone(able)
+  able.phase = 'debt'
+  able.debt = { debtor: 0, amount: 100, creditor: 'bank', reason: '租金' }
+  able.players[0].money = 80
+  able.own[1] = { owner: 0, houses: 0, mortgaged: false }
+  const stayed = reduce(able, { type: 'BANKRUPT' })
+  assert(stayed === able, 'mortgage would cover the debt')
+}
+
 function checkMortgageAfterSell() {
   let state = createGame()
   state = structuredClone(state)
@@ -258,6 +283,7 @@ checkRent()
 checkEvenBuild()
 checkTriples()
 checkBankruptAndSave()
+checkHopelessDebt()
 checkMortgageAfterSell()
 checkAiBuildAndTrade()
 simulate()

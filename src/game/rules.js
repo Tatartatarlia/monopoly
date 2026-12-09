@@ -98,6 +98,24 @@ export function canRaiseFunds(state, playerIndex) {
   return stuckHotelId(state, playerIndex) != null
 }
 
+export function cashIfLiquidated(state, playerIndex) {
+  let total = state.players[playerIndex].money
+  for (let id = 0; id < 40; id += 1) {
+    const own = state.own[id]
+    const tile = TILES[id]
+    if (own.owner !== playerIndex || !tile?.price) continue
+    if (tile.type === 'property' && own.houses > 0) {
+      total += own.houses * Math.floor(houseCost(tile) / 2)
+    }
+    if (!own.mortgaged) total += mortgageValue(tile)
+  }
+  return total
+}
+
+export function canSettleDebt(state, playerIndex, amount) {
+  return cashIfLiquidated(state, playerIndex) >= amount
+}
+
 export function groupHasBuildings(state, tileId) {
   const tile = TILES[tileId]
   if (!tile || tile.type !== 'property') return false

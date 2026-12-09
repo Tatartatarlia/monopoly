@@ -5,7 +5,7 @@ import Panel from './components/Panel.jsx'
 import { actorIndex, decide, describeOffer } from './game/ai.js'
 import { TILES, cardById, houseCost } from './game/data.js'
 import { createGame, reduce } from './game/engine.js'
-import { canBuild, canRaiseFunds, stuckHotelId, taxPercent } from './game/rules.js'
+import { canBuild, canSettleDebt, stuckHotelId, taxPercent } from './game/rules.js'
 import { loadGame, saveGame } from './game/storage.js'
 import './App.css'
 
@@ -93,8 +93,7 @@ export default function App() {
 
   useEffect(() => {
     if (state.phase !== 'debt' || state.debt?.debtor !== 0) return undefined
-    if (state.players[0].money >= state.debt.amount) return undefined
-    if (canRaiseFunds(state, 0)) return undefined
+    if (canSettleDebt(state, 0, state.debt.amount)) return undefined
     dispatch({ type: 'BANKRUPT' })
     return undefined
   }, [state, dispatch])
@@ -359,8 +358,8 @@ function Stage({ state, humanTurn, percent, bidText, setBidText, dispatch }) {
         <p className="hint">你还差 ${Math.max(0, state.debt.amount - debtor.money)}，原因：{state.debt.reason}</p>
         {debtor.money >= state.debt.amount && <button type="button" className="btn-go" onClick={() => dispatch({ type: 'RESOLVE_DEBT' })}>支付 ${state.debt.amount}</button>}
         {hotel != null && <button type="button" onClick={() => dispatch({ type: 'FORCE_HOTEL', tileId: hotel })}>银行房屋不足，折价卖掉旅馆</button>}
-        {!canRaiseFunds(state, 0) && debtor.money < state.debt.amount ? (
-          <p className="hint">房屋已经全部出售，地产也全部抵押，你付不起这笔钱。</p>
+        {!canSettleDebt(state, 0, state.debt.amount) ? (
+          <p className="hint">就算卖光房子、抵押全部地产，也付不起这笔钱。</p>
         ) : (
           <p className="hint">在右侧卖掉房屋或抵押地产。点格子可以操作。</p>
         )}

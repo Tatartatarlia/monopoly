@@ -16,6 +16,7 @@ import {
   canMortgage,
   canRaiseFunds,
   canSell,
+  canSettleDebt,
   canUnmortgage,
   groupHasBuildings,
   rankings,
@@ -854,12 +855,36 @@ function releaseProperties(state, playerIndex, creditor) {
   }
 }
 
+function liquidateForDebt(state, playerIndex) {
+  const player = state.players[playerIndex]
+  for (let id = 0; id < 40; id += 1) {
+    const own = state.own[id]
+    const tile = TILES[id]
+    if (own.owner !== playerIndex || tile.type !== 'property' || own.houses <= 0) continue
+    player.money += own.houses * Math.floor(houseCost(tile) / 2)
+    if (own.houses === 5) state.hotelsLeft += 1
+    else state.housesLeft += own.houses
+    own.houses = 0
+  }
+  for (let id = 0; id < 40; id += 1) {
+    const own = state.own[id]
+    const tile = TILES[id]
+    if (own.owner !== playerIndex || !tile?.price || own.mortgaged) continue
+    player.money += mortgageValue(tile)
+    own.mortgaged = true
+  }
+}
+
 function doBankrupt(state) {
   if (state.phase !== 'debt' || !state.debt) return state
   if (state.players[state.debt.debtor].money >= state.debt.amount) return doResolveDebt(state)
-  if (canRaiseFunds(state, state.debt.debtor)) return state
+  const debtor = state.debt.debtor
+  if (debtor === 0) {
+    if (canSettleDebt(state, 0, state.debt.amount)) return state
+  } else if (canRaiseFunds(state, debtor)) return state
   const next = structuredClone(state)
   const debt = next.debt
+  if (debt.debtor === 0) liquidateForDebt(next, 0)
   const player = next.players[debt.debtor]
   const cash = player.money
   player.money = 0
