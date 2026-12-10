@@ -782,7 +782,7 @@ function doBuildBatch(state) {
 
 function raisingPlayer(state) {
   if (state.phase === 'debt' && state.debt) return state.debt.debtor
-  if (managePhase(state)) return state.current
+  if (managePhase(state) || state.phase === 'buy') return state.current
   return null
 }
 

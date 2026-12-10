@@ -57,7 +57,8 @@ export default function Panel({ state, selected, dispatch, logRef }) {
   const me = state.players[0]
   const myTurn = state.current === 0 && ['roll', 'manage', 'jail'].includes(state.phase) && !me.bankrupt
   const raising = state.phase === 'debt' && state.debt?.debtor === 0
-  const canActOnTile = myTurn || raising
+  const buying = state.phase === 'buy' && state.current === 0 && !me.bankrupt
+  const canActOnTile = myTurn || raising || buying
   const tradeOpen = (myTurn || raising) && state.players.some((player, index) => index !== 0 && !player.bankrupt)
 
   function toggle(list, setList, id) {
@@ -161,7 +162,7 @@ export default function Panel({ state, selected, dispatch, logRef }) {
                 <button type="button" onClick={() => dispatch({ type: 'UNMORTGAGE', tileId: tile.id })}>赎回 ${unmortgageCost(tile)}</button>
               )}
             </div>
-            {(myTurn || raising) && own?.owner === 0 && own.houses > 0 && <p className="muted">这块地上还有房子，卖掉后才能抵押。</p>}
+            {canActOnTile && own?.owner === 0 && own.houses > 0 && <p className="muted">这块地上还有房子，卖掉后才能抵押。</p>}
             {(myTurn || raising) && own?.owner === 0 && groupHasBuildings(state, tile.id) && <p className="muted">同色组还有建筑时不能交易。建房必须先凑齐同色并保持数量均匀。</p>}
             {myTurn && pickBuild(state, 0) != null && (
               <button type="button" className="wide" onClick={() => dispatch({ type: 'BUILD_BATCH' })}>按推荐把房子建一轮</button>
@@ -232,7 +233,7 @@ export default function Panel({ state, selected, dispatch, logRef }) {
         <ul>
           <li>顺时针前进。经过或停在起点领取 $200。</li>
           <li>双骰可以再动一次；连续三次双骰直接进监狱。</li>
-          <li>无主地产可按标价购买。不买就由所有未出局玩家拍卖。</li>
+          <li>无主地产可按标价购买。现金不够时，可以先卖房或抵押已有地产再买。不买就拍卖。</li>
           <li>凑齐同色且都未抵押时，空地租金翻倍。建房要均匀，四栋房屋再升旅馆。电脑凑齐后会盖房，并留下大约 $160。</li>
           <li>电脑只差一块同色地时会主动提议交易。向你提议时可以拒绝。</li>
           <li>铁路按拥有数量收 $25/$50/$100/$200。公用事业按骰点 4 倍或 10 倍。</li>

@@ -145,6 +145,23 @@ function buildingsHold(state) {
   }
 }
 
+function checkBuyAfterMortgage() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.phase = 'buy'
+  state.buyTile = 3
+  state.current = 0
+  state.players[0].money = 40
+  state.own[1] = { owner: 0, houses: 1, mortgaged: false }
+  state.housesLeft = 31
+  assert(reduce(state, { type: 'BUY' }) === state, 'short cash cannot buy')
+  state = reduce(state, { type: 'SELL', tileId: 1 })
+  state = reduce(state, { type: 'MORTGAGE', tileId: 1 })
+  assert(state.phase === 'buy' && state.players[0].money === 95, `raised cash ${state.players[0].money}`)
+  state = reduce(state, { type: 'BUY' })
+  assert(state.phase === 'manage' && state.own[3].owner === 0 && state.players[0].money === 35, 'bought after raising')
+}
+
 function checkHopelessDebt() {
   let state = createGame()
   state = structuredClone(state)
@@ -283,6 +300,7 @@ checkRent()
 checkEvenBuild()
 checkTriples()
 checkBankruptAndSave()
+checkBuyAfterMortgage()
 checkHopelessDebt()
 checkMortgageAfterSell()
 checkAiBuildAndTrade()

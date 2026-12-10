@@ -289,9 +289,11 @@ function Stage({ state, humanTurn, percent, bidText, setBidText, dispatch }) {
   if (state.phase === 'buy' && humanTurn) {
     const tile = TILES[state.buyTile]
     const afford = state.players[0].money >= tile.price
+    const short = tile.price - state.players[0].money
     return (
       <div className="stage">
         <p className="hint">{tile.name} · ${tile.price}</p>
+        {!afford && <p className="hint">还差 ${short}。可以在右侧卖掉房屋或抵押已有地产，凑够再买。</p>}
         <button type="button" className="btn-go" disabled={!afford} onClick={() => dispatch({ type: 'BUY' })}>{afford ? `购买 $${tile.price}` : '现金不足'}</button>
         <button type="button" onClick={() => dispatch({ type: 'DECLINE' })}>不买，开始拍卖</button>
       </div>
