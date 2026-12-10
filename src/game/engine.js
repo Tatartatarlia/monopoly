@@ -92,6 +92,7 @@ export function createGame() {
     moveId: 1,
     reason: null,
     rank: null,
+    rentCharge: null,
     offer: null,
     offerReturn: null,
     tradeAsked: false,
@@ -155,6 +156,7 @@ function finishIfAlone(state) {
 
 function endTurn(state) {
   if (state.phase === 'gameover') return
+  state.rentCharge = null
   state.tradeAsked = false
   state.turnCount = (state.turnCount || 0) + 1
   if (finishIfAlone(state)) return
@@ -491,7 +493,11 @@ function resolveLanding(state, special) {
       log(state, `按机会再掷 ${dieOne} + ${dieTwo}，公用事业按 10 倍收租`)
     }
     const rent = calcRent(state, tile.id, special)
-    const stopped = pay(state, playerIndex, rent, own.owner, `${tile.name}租金`, 'manage')
+    const reason = `${tile.name}租金`
+    if (playerIndex === 0 && rent > 0) {
+      state.rentCharge = { tileId: tile.id, debtor: 0, creditor: own.owner, amount: rent, special: special || null, reason }
+    }
+    const stopped = pay(state, playerIndex, rent, own.owner, reason, 'manage')
     if (!stopped) state.phase = 'manage'
     return
   }
@@ -1087,6 +1093,33 @@ function doEndTurn(state) {
   return next
 }
 
+function reviseLandingRent(state, tileId) {
+  const charge = state.rentCharge
+  if (!charge || charge.tileId !== tileId || charge.debtor !== 0) return
+  const now = calcRent(state, tileId, charge.special)
+  const previous = charge.amount
+  if (now >= previous) return
+  const refund = previous - now
+  charge.amount = now
+  const tile = TILES[tileId]
+  const paying = state.phase === 'debt' && state.debt?.debtor === 0 && state.debt.reason === charge.reason
+  if (paying) {
+    state.debt.amount = now
+    log(state, `${tile.name}已无房屋，租金从 $${previous} 改为 $${now}`)
+    if (now <= 0) {
+      state.debt = null
+      clearDebtAndContinue(state)
+      return
+    }
+    maybeAutoPay(state)
+    return
+  }
+  state.players[0].money += refund
+  const owner = state.players[charge.creditor]
+  if (owner && !owner.bankrupt) owner.money -= refund
+  log(state, `${tile.name}已无房屋，退回多收的 $${refund}，这笔租金改为 $${now}`)
+}
+
 function doDemolish(state, tileId) {
   const tile = TILES[tileId]
   const own = state.own[tileId]
@@ -1099,6 +1132,7 @@ function doDemolish(state, tileId) {
   target.houses = 0
   const kind = count === 5 ? '旅馆' : `${count}栋房屋`
   log(next, `你拆掉了${next.players[target.owner].name}在${tile.name}的${kind}`)
+  reviseLandingRent(next, tileId)
   return next
 }
 

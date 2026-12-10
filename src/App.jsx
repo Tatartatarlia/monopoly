@@ -99,6 +99,7 @@ export default function App() {
   useEffect(() => {
     if (state.phase !== 'debt' || state.debt?.debtor !== 0) return undefined
     if (canSettleDebt(state, 0, state.debt.amount)) return undefined
+    if (rentStillBuilt(state)) return undefined
     dispatch({ type: 'BANKRUPT' })
     return undefined
   }, [state, dispatch])
@@ -367,7 +368,7 @@ function Stage({ state, humanTurn, percent, bidText, setBidText, dispatch }) {
         {debtor.money >= state.debt.amount && <button type="button" className="btn-go" onClick={() => dispatch({ type: 'RESOLVE_DEBT' })}>支付 ${state.debt.amount}</button>}
         {hotel != null && <button type="button" onClick={() => dispatch({ type: 'FORCE_HOTEL', tileId: hotel })}>银行房屋不足，折价卖掉旅馆</button>}
         {!canSettleDebt(state, 0, state.debt.amount) ? (
-          <p className="hint">就算卖光房子、抵押全部地产，也付不起这笔钱。</p>
+          <p className="hint">{rentStillBuilt(state) ? '这是带房屋的租金。打开开挂并拆掉后，会改按没有房屋时的租金收取。' : '就算卖光房子、抵押全部地产，也付不起这笔钱。'}</p>
         ) : (
           <p className="hint">在右侧卖掉房屋或抵押地产。点格子可以操作。</p>
         )}
@@ -377,6 +378,12 @@ function Stage({ state, humanTurn, percent, bidText, setBidText, dispatch }) {
 
   if (!humanTurn && state.phase !== 'card') return <p className="hint">{pausedLabel(state)}</p>
   return null
+}
+
+function rentStillBuilt(state) {
+  const charge = state.rentCharge
+  if (!charge || state.debt?.reason !== charge.reason) return false
+  return (state.own[charge.tileId]?.houses || 0) > 0
 }
 
 function pausedLabel(state) {

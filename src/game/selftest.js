@@ -165,6 +165,48 @@ function checkCheat() {
   assert(reduce(state, { type: 'DEMOLISH', tileId: 6 }) === state, 'cannot demolish your own houses')
 }
 
+function checkDemolishRewindsRent() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.current = 0
+  state.players[0].position = 5
+  state.players[0].money = 1500
+  state.players[1].money = 1500
+  for (const id of [6, 8, 9]) state.own[id] = { owner: 1, houses: 3, mortgaged: false }
+  state.housesLeft = 23
+  state.phase = 'moving'
+  state.pendingMove = { steps: 1, jail: false, special: null }
+  state.moveId = 4
+  state = reduce(state, { type: 'FINISH_MOVE' })
+  assert(state.players[0].money === 1500 - 270 && state.players[1].money === 1500 + 270, 'paid house rent')
+  state = reduce(state, { type: 'DEMOLISH', tileId: 6 })
+  assert(state.own[6].houses === 0, 'houses gone')
+  assert(state.players[0].money === 1500 - 12 && state.players[1].money === 1500 + 12, `rent rewound ${state.players[0].money}/${state.players[1].money}`)
+  state = reduce(state, { type: 'END_TURN' })
+  const after = state.players[0].money
+  state.own[8].houses = 3
+  state = reduce(state, { type: 'DEMOLISH', tileId: 8 })
+  assert(state.players[0].money === after, 'later demolish does not refund')
+
+  let debt = createGame()
+  debt = structuredClone(debt)
+  debt.current = 0
+  debt.players[0].money = 20
+  debt.players[1].money = 1500
+  debt.own[1] = { owner: 1, houses: 2, mortgaged: false }
+  debt.own[3] = { owner: 1, houses: 2, mortgaged: false }
+  debt.housesLeft = 28
+  debt.phase = 'moving'
+  debt.pendingMove = { steps: 1, jail: false, special: null }
+  debt.moveId = 5
+  debt.players[0].position = 0
+  debt = reduce(debt, { type: 'FINISH_MOVE' })
+  assert(debt.phase === 'debt' && debt.debt.amount === 30, `debt is house rent ${debt.debt?.amount}`)
+  debt = reduce(debt, { type: 'DEMOLISH', tileId: 1 })
+  assert(debt.phase === 'manage' && debt.players[0].money === 16, `paid bare rent ${debt.players[0].money}`)
+  assert(debt.players[1].money === 1504, 'owner received bare rent')
+}
+
 function checkBuyAfterMortgage() {
   let state = createGame()
   state = structuredClone(state)
@@ -321,6 +363,7 @@ checkEvenBuild()
 checkTriples()
 checkBankruptAndSave()
 checkCheat()
+checkDemolishRewindsRent()
 checkBuyAfterMortgage()
 checkHopelessDebt()
 checkMortgageAfterSell()
