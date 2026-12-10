@@ -55,6 +55,11 @@ button.danger {
   color: white;
 }
 
+button.cheat-on {
+  background: #6d28a8;
+  color: #fff;
+}
+
 .save-note {
   margin: 8px 22px 12px;
   color: #d9ecda;

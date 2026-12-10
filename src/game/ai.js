@@ -329,10 +329,10 @@ function auctionAction(state) {
   return { type: 'AUCTION_PASS' }
 }
 
-export function decide(state) {
+export function decide(state, options = {}) {
   const phase = state.phase
   if (phase === 'roll' || phase === 'manage' || phase === 'jail') {
-    if (pickBuild(state, state.current) != null) return { type: 'BUILD_BATCH' }
+    if (!options.cheat && pickBuild(state, state.current) != null) return { type: 'BUILD_BATCH' }
     if (!state.tradeAsked && !state.players[state.current].isHuman) {
       const trade = proposeTrade(state, state.current)
       if (trade) return { type: 'OFFER', trade }

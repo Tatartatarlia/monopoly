@@ -1087,6 +1087,21 @@ function doEndTurn(state) {
   return next
 }
 
+function doDemolish(state, tileId) {
+  const tile = TILES[tileId]
+  const own = state.own[tileId]
+  if (!tile || tile.type !== 'property' || !own || own.owner == null || own.owner === 0 || own.houses <= 0) return state
+  const next = structuredClone(state)
+  const target = next.own[tileId]
+  const count = target.houses
+  if (count === 5) next.hotelsLeft += 1
+  else next.housesLeft += count
+  target.houses = 0
+  const kind = count === 5 ? '旅馆' : `${count}栋房屋`
+  log(next, `你拆掉了${next.players[target.owner].name}在${tile.name}的${kind}`)
+  return next
+}
+
 function doEndGame(state) {
   if (state.phase === 'gameover') return state
   const next = structuredClone(state)
@@ -1129,6 +1144,8 @@ export function reduce(state, action) {
       return doBuild(state, action.tileId)
     case 'BUILD_BATCH':
       return doBuildBatch(state)
+    case 'DEMOLISH':
+      return doDemolish(state, action.tileId)
     case 'SELL':
       return doSell(state, action.tileId)
     case 'MORTGAGE':

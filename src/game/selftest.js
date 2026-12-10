@@ -145,6 +145,26 @@ function buildingsHold(state) {
   }
 }
 
+function checkCheat() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.current = 1
+  state.phase = 'roll'
+  state.players[1].money = 500
+  state.own[1] = { owner: 1, houses: 0, mortgaged: false }
+  state.own[3] = { owner: 1, houses: 0, mortgaged: false }
+  assert(decide(state).type === 'BUILD_BATCH', 'ai still builds')
+  assert(decide(state, { cheat: true }).type !== 'BUILD_BATCH', 'cheat stops building')
+  state.own[1].houses = 3
+  state.housesLeft = 29
+  const money = state.players[1].money
+  state = reduce(state, { type: 'DEMOLISH', tileId: 1 })
+  assert(state.own[1].houses === 0 && state.housesLeft === 32 && state.players[1].money === money, 'removed without refund')
+  state.own[6] = { owner: 0, houses: 2, mortgaged: false }
+  state.housesLeft = 30
+  assert(reduce(state, { type: 'DEMOLISH', tileId: 6 }) === state, 'cannot demolish your own houses')
+}
+
 function checkBuyAfterMortgage() {
   let state = createGame()
   state = structuredClone(state)
@@ -300,6 +320,7 @@ checkRent()
 checkEvenBuild()
 checkTriples()
 checkBankruptAndSave()
+checkCheat()
 checkBuyAfterMortgage()
 checkHopelessDebt()
 checkMortgageAfterSell()

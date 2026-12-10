@@ -23,6 +23,7 @@ export default function App() {
   const [selected, setSelected] = useState(null)
   const [pace, setPace] = useState(() => localStorage.getItem('monopoly.pace') || 'normal')
   const [paused, setPaused] = useState(false)
+  const [cheat, setCheat] = useState(() => localStorage.getItem('monopoly.cheat') === '1')
   const [ask, setAsk] = useState(null)
   const [bidText, setBidText] = useState('')
   const paceRef = useRef(1)
@@ -45,6 +46,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('monopoly.pace', pace)
   }, [pace])
+
+  useEffect(() => {
+    localStorage.setItem('monopoly.cheat', cheat ? '1' : '0')
+  }, [cheat])
 
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
@@ -104,10 +109,10 @@ export default function App() {
     if (state.players[actor]?.isHuman) return undefined
     const base = 640
     const timer = setTimeout(() => {
-      dispatch(decide(state))
+      dispatch(decide(state, { cheat }))
     }, Math.max(140, Math.round(base * paceRef.current)))
     return () => clearTimeout(timer)
-  }, [state, paused, dispatch])
+  }, [state, paused, cheat, dispatch])
 
   useEffect(() => {
     const onKey = (event) => {
@@ -147,13 +152,14 @@ export default function App() {
           <h1>大富翁</h1>
         </div>
         <div className="top-actions">
+          <button type="button" className={cheat ? 'cheat-on' : ''} onClick={() => setCheat((value) => !value)}>{cheat ? '开挂：开' : '开挂：关'}</button>
           <button type="button" onClick={() => setPace(pace === 'fast' ? 'normal' : 'fast')}>{pace === 'fast' ? '节奏：快速' : '节奏：标准'}</button>
           <button type="button" onClick={() => setPaused((value) => !value)}>{paused ? '继续电脑' : '暂停电脑'}</button>
           <button type="button" onClick={() => setAsk('new')}>新游戏</button>
           <button type="button" className="danger" disabled={state.phase === 'gameover'} onClick={() => setAsk('end')}>结束本局</button>
         </div>
       </header>
-      <p className="save-note">进度写在这台浏览器的 localStorage 里，刷新页面会从当前回合继续。{paused ? '电脑已暂停。' : ''}</p>
+      <p className="save-note">进度写在这台浏览器的 localStorage 里，刷新页面会从当前回合继续。{paused ? '电脑已暂停。' : ''}{cheat ? '开挂已打开：电脑不会盖房，建房栏可以拆掉它们的房子。' : ''}</p>
       <div className="layout">
         <Board state={state} ghost={ghost} selected={selected} onSelect={setSelected}>
           <div className="brand">
@@ -176,7 +182,7 @@ export default function App() {
           />
           <p className="bank-stock">银行房屋 {state.housesLeft} · 旅馆 {state.hotelsLeft}</p>
         </Board>
-        <Panel state={state} selected={selected} dispatch={dispatch} logRef={logRef} />
+        <Panel state={state} selected={selected} dispatch={dispatch} logRef={logRef} cheat={cheat} />
       </div>
 
       {state.phase === 'offer' && state.offer && (

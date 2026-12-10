@@ -36,7 +36,7 @@ function moneyInput(value, onChange, max) {
   )
 }
 
-export default function Panel({ state, selected, dispatch, logRef }) {
+export default function Panel({ state, selected, dispatch, logRef, cheat }) {
   const [to, setTo] = useState(1)
   const [give, setGive] = useState([])
   const [take, setTake] = useState([])
@@ -121,7 +121,7 @@ export default function Panel({ state, selected, dispatch, logRef }) {
 
       <section className="builds">
         <h2>建房</h2>
-        <BuildBoard state={state} myTurn={myTurn} canAct={canActOnTile} dispatch={dispatch} />
+        <BuildBoard state={state} myTurn={myTurn} canAct={canActOnTile} cheat={cheat} dispatch={dispatch} />
       </section>
 
       <section className="detail">
@@ -160,6 +160,9 @@ export default function Panel({ state, selected, dispatch, logRef }) {
               )}
               {myTurn && own && canUnmortgage(state, 0, tile.id) && (
                 <button type="button" onClick={() => dispatch({ type: 'UNMORTGAGE', tileId: tile.id })}>赎回 ${unmortgageCost(tile)}</button>
+              )}
+              {cheat && own?.owner > 0 && own.houses > 0 && (
+                <button type="button" onClick={() => dispatch({ type: 'DEMOLISH', tileId: tile.id })}>拆掉房屋</button>
               )}
             </div>
             {canActOnTile && own?.owner === 0 && own.houses > 0 && <p className="muted">这块地上还有房子，卖掉后才能抵押。</p>}
@@ -276,7 +279,7 @@ function lotStatus(state, id) {
   return bits.join(' · ')
 }
 
-function BuildBoard({ state, myTurn, canAct, dispatch }) {
+function BuildBoard({ state, myTurn, canAct, cheat, dispatch }) {
   const rows = COLOR_GROUPS.map((group) => {
     const ids = GROUPS[group]
     const owned = ids.filter((id) => state.own[id].owner === 0).length
@@ -325,6 +328,9 @@ function BuildBoard({ state, myTurn, canAct, dispatch }) {
                     <button type="button" onClick={() => dispatch({ type: 'MORTGAGE', tileId: id })}>
                       抵押 +${mortgageValue(tile)}
                     </button>
+                  )}
+                  {cheat && own.owner > 0 && own.houses > 0 && (
+                    <button type="button" onClick={() => dispatch({ type: 'DEMOLISH', tileId: id })}>拆掉</button>
                   )}
                 </span>
               </div>
