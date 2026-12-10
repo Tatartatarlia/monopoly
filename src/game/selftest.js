@@ -218,6 +218,21 @@ function checkDemolishRewindsRent() {
   assert(stale.phase === 'manage' && stale.debt == null && stale.players[0].money === 20, 'old debt is dropped')
 }
 
+function checkBuildRound() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.phase = 'manage'
+  state.current = 0
+  state.players[0].money = 1000
+  for (const id of [6, 8, 9]) state.own[id] = { owner: 0, houses: 0, mortgaged: false }
+  state = reduce(state, { type: 'BUILD_ROUND' })
+  assert(state.own[6].houses === 1 && state.own[8].houses === 1 && state.own[9].houses === 1, 'one house on each light blue')
+  assert(state.players[0].money === 850, `spent one round ${state.players[0].money}`)
+  state.players[0].money = 149
+  const short = reduce(state, { type: 'BUILD_ROUND' })
+  assert(short === state, 'cannot afford the next full round')
+}
+
 function checkBuyAfterMortgage() {
   let state = createGame()
   state = structuredClone(state)
@@ -375,6 +390,7 @@ checkTriples()
 checkBankruptAndSave()
 checkCheat()
 checkDemolishRewindsRent()
+checkBuildRound()
 checkBuyAfterMortgage()
 checkHopelessDebt()
 checkMortgageAfterSell()

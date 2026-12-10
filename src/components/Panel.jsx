@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import Avatar from './Avatar.jsx'
 import { GROUPS, GROUP_META, TILES, houseCost, mortgageValue, unmortgageCost } from '../game/data.js'
-import { pickBuild, reviewTrade } from '../game/ai.js'
+import { pickBuildRound, reviewTrade } from '../game/ai.js'
 import {
   calcRent,
   canBuild,
@@ -59,6 +59,7 @@ export default function Panel({ state, selected, dispatch, logRef, cheat }) {
   const raising = state.phase === 'debt' && state.debt?.debtor === 0
   const buying = state.phase === 'buy' && state.current === 0 && !me.bankrupt
   const canActOnTile = myTurn || raising || buying
+  const buildRound = myTurn ? pickBuildRound(state, 0) : null
   const tradeOpen = (myTurn || raising) && state.players.some((player, index) => index !== 0 && !player.bankrupt)
 
   function toggle(list, setList, id) {
@@ -167,8 +168,10 @@ export default function Panel({ state, selected, dispatch, logRef, cheat }) {
             </div>
             {canActOnTile && own?.owner === 0 && own.houses > 0 && <p className="muted">这块地上还有房子，卖掉后才能抵押。</p>}
             {(myTurn || raising) && own?.owner === 0 && groupHasBuildings(state, tile.id) && <p className="muted">同色组还有建筑时不能交易。建房必须先凑齐同色并保持数量均匀。</p>}
-            {myTurn && pickBuild(state, 0) != null && (
-              <button type="button" className="wide" onClick={() => dispatch({ type: 'BUILD_BATCH' })}>按推荐把房子建一轮</button>
+            {buildRound && (
+              <button type="button" className="wide" onClick={() => dispatch({ type: 'BUILD_ROUND' })}>
+                按推荐：{GROUP_META[buildRound.group].label}各建到{buildRound.level === 4 ? '旅馆' : ` ${buildRound.level + 1} 栋`}
+              </button>
             )}
           </>
         )}

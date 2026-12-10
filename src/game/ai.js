@@ -75,6 +75,38 @@ export function pickBuild(state, playerIndex) {
   return best
 }
 
+export function pickBuildRound(state, playerIndex) {
+  const player = state.players[playerIndex]
+  let best = null
+  let bestScore = -1
+  for (const group of Object.keys(GROUPS)) {
+    if (group === 'rail' || group === 'util') continue
+    if (!monopolyReady(state, playerIndex, group)) continue
+    const ids = GROUPS[group]
+    const level = Math.min(...ids.map((id) => state.own[id].houses))
+    if (level >= 5) continue
+    const targets = ids.filter((id) => state.own[id].houses === level)
+    const cost = houseCost(TILES[ids[0]])
+    const total = cost * targets.length
+    if (player.money < total) continue
+    if (level < 4 && state.housesLeft < targets.length) continue
+    if (level === 4 && state.hotelsLeft < targets.length) continue
+    let gain = 0
+    for (const id of targets) {
+      const tile = TILES[id]
+      const houses = state.own[id].houses
+      const current = houses === 0 ? tile.rent[0] * 2 : tile.rent[houses]
+      gain += tile.rent[houses + 1] - current
+    }
+    const score = gain / total
+    if (score > bestScore) {
+      best = { ids: targets, group, level }
+      bestScore = score
+    }
+  }
+  return best
+}
+
 export function pickSell(state, playerIndex) {
   let best = null
   let bestScore = Infinity

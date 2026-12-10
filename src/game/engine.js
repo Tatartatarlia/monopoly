@@ -1,4 +1,4 @@
-import { describeOffer, pickBuild, reviewTrade } from './ai.js'
+import { describeOffer, pickBuild, pickBuildRound, reviewTrade } from './ai.js'
 import {
   CHEST,
   CHANCE,
@@ -774,6 +774,19 @@ function doBuild(state, tileId) {
   return next
 }
 
+function doBuildRound(state) {
+  if (!managePhase(state)) return state
+  const round = pickBuildRound(state, state.current)
+  if (!round) return state
+  const next = structuredClone(state)
+  let built = 0
+  for (const tileId of round.ids) {
+    if (!applyBuild(next, next.current, tileId)) break
+    built += 1
+  }
+  return built === round.ids.length ? next : state
+}
+
 function doBuildBatch(state) {
   if (!managePhase(state)) return state
   const next = structuredClone(state)
@@ -1189,6 +1202,8 @@ export function reduce(state, action) {
       return doBuild(state, action.tileId)
     case 'BUILD_BATCH':
       return doBuildBatch(state)
+    case 'BUILD_ROUND':
+      return doBuildRound(state)
     case 'DEMOLISH':
       return doDemolish(state, action.tileId)
     case 'WAIVE_RENT':
