@@ -1093,31 +1093,30 @@ function doEndTurn(state) {
   return next
 }
 
-function reviseLandingRent(state, tileId) {
-  const charge = state.rentCharge
-  if (!charge || charge.tileId !== tileId || charge.debtor !== 0) return
-  const now = calcRent(state, tileId, charge.special)
-  const previous = charge.amount
-  if (now >= previous) return
-  const refund = previous - now
-  charge.amount = now
+function cancelLandingRent(state, tileId) {
   const tile = TILES[tileId]
-  const paying = state.phase === 'debt' && state.debt?.debtor === 0 && state.debt.reason === charge.reason
-  if (paying) {
-    state.debt.amount = now
-    log(state, `${tile.name}已无房屋，租金从 $${previous} 改为 $${now}`)
-    if (now <= 0) {
-      state.debt = null
-      clearDebtAndContinue(state)
-      return
-    }
-    maybeAutoPay(state)
+  if (!tile) return
+  const reason = `${tile.name}租金`
+  const charge = state.rentCharge
+  const matchesCharge = charge && charge.tileId === tileId && charge.debtor === 0
+  const matchesDebt = state.phase === 'debt' && state.debt?.debtor === 0 && state.debt.reason === reason
+  if (!matchesCharge && !matchesDebt) return
+  if (matchesDebt) {
+    const amount = state.debt.amount
+    state.debt = null
+    if (matchesCharge) state.rentCharge = null
+    log(state, `你拆掉了房屋，${tile.name}的 $${amount} 租金不用付了`)
+    clearDebtAndContinue(state)
     return
   }
-  state.players[0].money += refund
-  const owner = state.players[charge.creditor]
-  if (owner && !owner.bankrupt) owner.money -= refund
-  log(state, `${tile.name}已无房屋，退回多收的 $${refund}，这笔租金改为 $${now}`)
+  const amount = charge.amount
+  state.rentCharge = null
+  if (amount > 0) {
+    state.players[0].money += amount
+    const owner = state.players[charge.creditor]
+    if (owner && !owner.bankrupt) owner.money -= amount
+    log(state, `${tile.name}的租金 $${amount} 已退回，不用付了`)
+  }
 }
 
 function doDemolish(state, tileId) {
@@ -1132,7 +1131,19 @@ function doDemolish(state, tileId) {
   target.houses = 0
   const kind = count === 5 ? '旅馆' : `${count}栋房屋`
   log(next, `你拆掉了${next.players[target.owner].name}在${tile.name}的${kind}`)
-  reviseLandingRent(next, tileId)
+  cancelLandingRent(next, tileId)
+  return next
+}
+
+function doWaiveRent(state, tileId) {
+  const tile = TILES[tileId]
+  if (!tile) return state
+  const reason = `${tile.name}租金`
+  const matchesCharge = state.rentCharge && state.rentCharge.tileId === tileId && state.rentCharge.debtor === 0
+  const matchesDebt = state.phase === 'debt' && state.debt?.debtor === 0 && state.debt.reason === reason
+  if (!matchesCharge && !matchesDebt) return state
+  const next = structuredClone(state)
+  cancelLandingRent(next, tileId)
   return next
 }
 
@@ -1180,6 +1191,8 @@ export function reduce(state, action) {
       return doBuildBatch(state)
     case 'DEMOLISH':
       return doDemolish(state, action.tileId)
+    case 'WAIVE_RENT':
+      return doWaiveRent(state, action.tileId)
     case 'SELL':
       return doSell(state, action.tileId)
     case 'MORTGAGE':

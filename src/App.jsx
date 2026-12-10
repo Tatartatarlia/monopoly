@@ -105,6 +105,14 @@ export default function App() {
   }, [state, dispatch])
 
   useEffect(() => {
+    if (!cheat || state.phase !== 'debt' || state.debt?.debtor !== 0) return undefined
+    const tile = rentDebtTile(state)
+    if (!tile || state.own[tile.id].houses > 0) return undefined
+    dispatch({ type: 'WAIVE_RENT', tileId: tile.id })
+    return undefined
+  }, [state, cheat, dispatch])
+
+  useEffect(() => {
     if (paused || state.phase === 'gameover' || state.phase === 'moving') return undefined
     const actor = actorIndex(state)
     if (state.players[actor]?.isHuman) return undefined
@@ -179,6 +187,7 @@ export default function App() {
             percent={percent}
             bidText={bidText}
             setBidText={setBidText}
+            cheat={cheat}
             dispatch={dispatch}
           />
           <p className="bank-stock">银行房屋 {state.housesLeft} · 旅馆 {state.hotelsLeft}</p>
@@ -263,7 +272,7 @@ function BuildShortcuts({ state, dispatch }) {
   )
 }
 
-function Stage({ state, humanTurn, percent, bidText, setBidText, dispatch }) {
+function Stage({ state, humanTurn, percent, bidText, setBidText, cheat, dispatch }) {
   if (state.phase === 'offer') return <p className="hint">有人向你提议交易</p>
   if (state.phase === 'moving') return <p className="hint">棋子移动中</p>
   if (state.phase === 'gameover') return null
@@ -367,8 +376,11 @@ function Stage({ state, humanTurn, percent, bidText, setBidText, dispatch }) {
         <p className="hint">你还差 ${Math.max(0, state.debt.amount - debtor.money)}，原因：{state.debt.reason}</p>
         {debtor.money >= state.debt.amount && <button type="button" className="btn-go" onClick={() => dispatch({ type: 'RESOLVE_DEBT' })}>支付 ${state.debt.amount}</button>}
         {hotel != null && <button type="button" onClick={() => dispatch({ type: 'FORCE_HOTEL', tileId: hotel })}>银行房屋不足，折价卖掉旅馆</button>}
+        {cheat && rentDebtTile(state) && (
+          <button type="button" className="btn-go" onClick={() => dispatch({ type: 'WAIVE_RENT', tileId: rentDebtTile(state).id })}>这笔租金不付</button>
+        )}
         {!canSettleDebt(state, 0, state.debt.amount) ? (
-          <p className="hint">{rentStillBuilt(state) ? '这是带房屋的租金。打开开挂并拆掉后，会改按没有房屋时的租金收取。' : '就算卖光房子、抵押全部地产，也付不起这笔钱。'}</p>
+          <p className="hint">{rentStillBuilt(state) ? '打开开挂，拆掉这块地上的房子，这笔租金就不用付。' : '就算卖光房子、抵押全部地产，也付不起这笔钱。'}</p>
         ) : (
           <p className="hint">在右侧卖掉房屋或抵押地产。点格子可以操作。</p>
         )}
@@ -380,10 +392,16 @@ function Stage({ state, humanTurn, percent, bidText, setBidText, dispatch }) {
   return null
 }
 
+function rentDebtTile(state) {
+  const reason = state.debt?.reason || ''
+  if (!reason.endsWith('租金')) return null
+  return TILES.find((tile) => tile.name === reason.slice(0, -2)) || null
+}
+
 function rentStillBuilt(state) {
-  const charge = state.rentCharge
-  if (!charge || state.debt?.reason !== charge.reason) return false
-  return (state.own[charge.tileId]?.houses || 0) > 0
+  const tile = rentDebtTile(state)
+  if (!tile) return false
+  return (state.own[tile.id]?.houses || 0) > 0
 }
 
 function pausedLabel(state) {

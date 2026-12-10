@@ -181,7 +181,7 @@ function checkDemolishRewindsRent() {
   assert(state.players[0].money === 1500 - 270 && state.players[1].money === 1500 + 270, 'paid house rent')
   state = reduce(state, { type: 'DEMOLISH', tileId: 6 })
   assert(state.own[6].houses === 0, 'houses gone')
-  assert(state.players[0].money === 1500 - 12 && state.players[1].money === 1500 + 12, `rent rewound ${state.players[0].money}/${state.players[1].money}`)
+  assert(state.players[0].money === 1500 && state.players[1].money === 1500, `rent cancelled ${state.players[0].money}/${state.players[1].money}`)
   state = reduce(state, { type: 'END_TURN' })
   const after = state.players[0].money
   state.own[8].houses = 3
@@ -203,8 +203,19 @@ function checkDemolishRewindsRent() {
   debt = reduce(debt, { type: 'FINISH_MOVE' })
   assert(debt.phase === 'debt' && debt.debt.amount === 30, `debt is house rent ${debt.debt?.amount}`)
   debt = reduce(debt, { type: 'DEMOLISH', tileId: 1 })
-  assert(debt.phase === 'manage' && debt.players[0].money === 16, `paid bare rent ${debt.players[0].money}`)
-  assert(debt.players[1].money === 1504, 'owner received bare rent')
+  assert(debt.phase === 'manage' && debt.debt == null && debt.players[0].money === 20, `rent cancelled ${debt.players[0].money}`)
+  assert(debt.players[1].money === 1500, 'owner was not paid')
+
+  let stale = createGame()
+  stale = structuredClone(stale)
+  stale.phase = 'debt'
+  stale.current = 0
+  stale.players[0].money = 20
+  stale.debt = { debtor: 0, amount: 450, creditor: 1, reason: '圣查尔斯广场租金' }
+  stale.afterDebt = 'manage'
+  stale.own[11] = { owner: 1, houses: 0, mortgaged: false }
+  stale = reduce(stale, { type: 'WAIVE_RENT', tileId: 11 })
+  assert(stale.phase === 'manage' && stale.debt == null && stale.players[0].money === 20, 'old debt is dropped')
 }
 
 function checkBuyAfterMortgage() {
