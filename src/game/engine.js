@@ -16,6 +16,7 @@ import {
   canMortgage,
   canRaiseFunds,
   canSell,
+  evenSellIds,
   canSettleDebt,
   canUnmortgage,
   groupHasBuildings,
@@ -808,9 +809,16 @@ function raisingPlayer(state) {
 function doSell(state, tileId) {
   const playerIndex = raisingPlayer(state)
   if (playerIndex == null) return state
+  const ids = evenSellIds(state, playerIndex, tileId)
+  if (ids.length === 0) return state
   const next = structuredClone(state)
   const who = raisingPlayer(next)
-  if (!applySell(next, who, tileId)) return state
+  let sold = 0
+  for (const id of ids) {
+    if (!applySell(next, who, id)) break
+    sold += 1
+  }
+  if (sold !== ids.length) return state
   maybeAutoPay(next)
   return next
 }

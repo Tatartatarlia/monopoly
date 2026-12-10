@@ -8,6 +8,7 @@ import {
   canMortgage,
   canSell,
   canUnmortgage,
+  evenSellIds,
   groupHasBuildings,
   monopolyReady,
   netWorth,
@@ -153,8 +154,10 @@ export default function Panel({ state, selected, dispatch, logRef, cheat }) {
               {myTurn && own?.owner === 0 && canBuild(state, 0, tile.id) && (
                 <button type="button" onClick={() => dispatch({ type: 'BUILD', tileId: tile.id })}>建造 ${houseCost(tile)}</button>
               )}
-              {canActOnTile && own && canSell(state, raising ? 0 : state.current, tile.id) && (
-                <button type="button" onClick={() => dispatch({ type: 'SELL', tileId: tile.id })}>出售建筑 +${Math.floor(houseCost(tile) / 2)}</button>
+              {canActOnTile && own && canSell(state, 0, tile.id) && (
+                <button type="button" onClick={() => dispatch({ type: 'SELL', tileId: tile.id })}>
+                  {sellLabel(state, tile.id)}
+                </button>
               )}
               {canActOnTile && own && canMortgage(state, raising ? 0 : state.current, tile.id) && (
                 <button type="button" onClick={() => dispatch({ type: 'MORTGAGE', tileId: tile.id })}>抵押 +${mortgageValue(tile)}</button>
@@ -167,7 +170,7 @@ export default function Panel({ state, selected, dispatch, logRef, cheat }) {
               )}
             </div>
             {canActOnTile && own?.owner === 0 && own.houses > 0 && <p className="muted">这块地上还有房子，卖掉后才能抵押。</p>}
-            {(myTurn || raising) && own?.owner === 0 && groupHasBuildings(state, tile.id) && <p className="muted">同色组还有建筑时不能交易。建房必须先凑齐同色并保持数量均匀。</p>}
+            {(myTurn || raising) && own?.owner === 0 && groupHasBuildings(state, tile.id) && <p className="muted">同色组还有建筑时不能交易。同色都是同一级时，出售会整组降一级，下次还能一起升级。</p>}
             {buildRound && (
               <button type="button" className="wide" onClick={() => dispatch({ type: 'BUILD_ROUND' })}>
                 按推荐：{GROUP_META[buildRound.group].label}各建到{buildRound.level === 4 ? '旅馆' : ` ${buildRound.level + 1} 栋`}
@@ -240,7 +243,7 @@ export default function Panel({ state, selected, dispatch, logRef, cheat }) {
           <li>顺时针前进。经过或停在起点领取 $200。</li>
           <li>双骰可以再动一次；连续三次双骰直接进监狱。</li>
           <li>无主地产可按标价购买。现金不够时，可以先卖房或抵押已有地产再买。不买就拍卖。</li>
-          <li>凑齐同色且都未抵押时，空地租金翻倍。建房要均匀，四栋房屋再升旅馆。电脑凑齐后会盖房，并留下大约 $160。</li>
+          <li>凑齐同色且都未抵押时，空地租金翻倍。建房要均匀，四栋房屋再升旅馆。同色都在同一级时，出售会整组降一级。电脑凑齐后会盖房，并留下大约 $160。</li>
           <li>电脑只差一块同色地时会主动提议交易。向你提议时可以拒绝。</li>
           <li>铁路按拥有数量收 $25/$50/$100/$200。公用事业按骰点 4 倍或 10 倍。</li>
           <li>抵押获得半价，赎回再付 10% 利息。抵押后不收租，也不能在该组建房。</li>
@@ -282,6 +285,12 @@ function lotStatus(state, id) {
   return bits.join(' · ')
 }
 
+function sellLabel(state, tileId) {
+  const ids = evenSellIds(state, 0, tileId)
+  const refund = ids.reduce((sum, id) => sum + Math.floor(houseCost(TILES[id]) / 2), 0)
+  return ids.length > 1 ? `整组降一级 +$${refund}` : `出售 +$${refund}`
+}
+
 function BuildBoard({ state, myTurn, canAct, cheat, dispatch }) {
   const rows = COLOR_GROUPS.map((group) => {
     const ids = GROUPS[group]
@@ -294,6 +303,7 @@ function BuildBoard({ state, myTurn, canAct, cheat, dispatch }) {
       houses,
       ready: monopolyReady(state, 0, group),
       cost: houseCost(TILES[ids[0]]),
+      sellLead: ids.find((id) => canSell(state, 0, id)),
     }
   }).filter((row) => row.owned > 0 || row.houses)
   const anyBuild = rows.some((row) => row.ids.some((id) => canBuild(state, 0, id)))
@@ -310,6 +320,11 @@ function BuildBoard({ state, myTurn, canAct, cheat, dispatch }) {
             {GROUP_META[row.group].label}
             {row.ready ? ` · 每栋 $${row.cost}` : ` · 你拥有 ${row.owned}/${row.ids.length}`}
           </p>
+          {canAct && row.sellLead != null && evenSellIds(state, 0, row.sellLead).length > 1 && (
+            <button type="button" onClick={() => dispatch({ type: 'SELL', tileId: row.sellLead })}>
+              {sellLabel(state, row.sellLead)}
+            </button>
+          )}
           {row.ids.map((id) => {
             const own = state.own[id]
             const tile = TILES[id]
@@ -322,9 +337,9 @@ function BuildBoard({ state, myTurn, canAct, cheat, dispatch }) {
                       {own.houses === 4 ? '升旅馆' : '建房'} ${row.cost}
                     </button>
                   )}
-                  {canAct && canSell(state, 0, id) && (
+                  {canAct && canSell(state, 0, id) && evenSellIds(state, 0, id).length === 1 && (
                     <button type="button" onClick={() => dispatch({ type: 'SELL', tileId: id })}>
-                      出售 +${Math.floor(houseCost(tile) / 2)}
+                      {sellLabel(state, id)}
                     </button>
                   )}
                   {canAct && canMortgage(state, 0, id) && (

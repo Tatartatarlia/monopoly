@@ -63,6 +63,16 @@ export function canSell(state, playerIndex, tileId) {
   return true
 }
 
+export function evenSellIds(state, playerIndex, tileId) {
+  if (!canSell(state, playerIndex, tileId)) return []
+  const ids = GROUPS[TILES[tileId].group]
+  const level = state.own[ids[0]].houses
+  const even = ids.every((id) => state.own[id].owner === playerIndex && state.own[id].houses === level)
+  if (!even) return [tileId]
+  if (level === 5 && state.housesLeft < 4 * ids.length) return [tileId]
+  return ids.slice()
+}
+
 export function stuckHotelId(state, playerIndex) {
   for (let id = 0; id < 40; id += 1) {
     const own = state.own[id]

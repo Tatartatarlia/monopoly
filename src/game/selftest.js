@@ -284,9 +284,30 @@ function checkMortgageAfterSell() {
   state.own[3] = { owner: 0, houses: 1, mortgaged: false }
   state.housesLeft = 30
   state = reduce(state, { type: 'SELL', tileId: 1 })
-  assert(state.own[1].houses === 0 && state.own[3].houses === 1, 'sold the house')
+  assert(state.own[1].houses === 0 && state.own[3].houses === 0, 'even set sells one level together')
   state = reduce(state, { type: 'MORTGAGE', tileId: 1 })
-  assert(state.own[1].mortgaged && state.players[0].money === 1500 + 25 + 30, `mortgage after sell got ${state.players[0].money}`)
+  assert(state.own[1].mortgaged && state.players[0].money === 1500 + 50 + 30, `mortgage after sell got ${state.players[0].money}`)
+}
+
+function checkEvenSellKeepsUpgrade() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.phase = 'manage'
+  state.current = 0
+  state.players[0].money = 200
+  for (const id of [6, 8, 9]) state.own[id] = { owner: 0, houses: 1, mortgaged: false }
+  state.housesLeft = 29
+  state = reduce(state, { type: 'SELL', tileId: 6 })
+  assert(state.own[6].houses === 0 && state.own[8].houses === 0 && state.own[9].houses === 0, 'sold the whole light blue level')
+  assert(state.players[0].money === 275, `refunded one level ${state.players[0].money}`)
+  state.players[0].money = 150
+  state = reduce(state, { type: 'BUILD_ROUND' })
+  assert(state.own[6].houses === 1 && state.own[8].houses === 1 && state.own[9].houses === 1, 'next upgrade is still one house each')
+
+  state.own[6].houses = 2
+  state.housesLeft = 28
+  const uneven = reduce(state, { type: 'SELL', tileId: 6 })
+  assert(uneven.own[6].houses === 1 && uneven.own[8].houses === 1 && uneven.own[9].houses === 1, 'extra house sells alone')
 }
 
 function checkAiBuildAndTrade() {
@@ -394,6 +415,7 @@ checkBuildRound()
 checkBuyAfterMortgage()
 checkHopelessDebt()
 checkMortgageAfterSell()
+checkEvenSellKeepsUpgrade()
 checkAiBuildAndTrade()
 simulate()
 simulate()
