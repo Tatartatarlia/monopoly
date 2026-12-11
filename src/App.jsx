@@ -110,16 +110,8 @@ export default function App() {
   }, [state.moveId, state.phase, dispatch])
 
   useEffect(() => {
-    if (cheat) return undefined
-    if (state.phase !== 'debt' || state.debt?.debtor !== 0) return undefined
-    if (canSettleDebt(state, 0, state.debt.amount)) return undefined
-    if (rentStillBuilt(state)) return undefined
-    dispatch({ type: 'BANKRUPT' })
-    return undefined
-  }, [state, cheat, dispatch])
-
-  useEffect(() => {
     if (!cheat || state.phase !== 'debt' || state.debt?.debtor !== 0) return undefined
+    if (!canSettleDebt(state, 0, state.debt.amount)) return undefined
     const tile = rentDebtTile(state)
     if (!tile || state.own[tile.id].houses > 0) return undefined
     dispatch({ type: 'WAIVE_RENT', tileId: tile.id })
@@ -151,6 +143,12 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [state.phase, state.current, state.players, ask, dispatch])
 
+  function avoidBankruptcy() {
+    setCheatMode(true)
+    setCheat(true)
+    dispatch({ type: 'REFUSE_PAY' })
+  }
+
   function startNew() {
     const game = createGame()
     saveGame(game)
@@ -166,6 +164,7 @@ export default function App() {
   const percent = state.phase === 'tax' ? taxPercent(state, state.current) : 0
   const pending = state.pendingCard ? cardById(state.pendingCard.id) : null
   const showCard = state.phase === 'card' && pending && player.isHuman
+  const hopeless = state.phase === 'debt' && state.debt?.debtor === 0 && !canSettleDebt(state, 0, state.debt.amount)
 
   return (
     <div className="app">
@@ -229,6 +228,21 @@ export default function App() {
             <p>{state.pendingCard.deck === 'chance' ? '机会' : '公益金'}</p>
             <h2>{pending.text}</h2>
             <button type="button" className="btn-go" onClick={() => dispatch({ type: 'CONFIRM_CARD' })}>确定</button>
+          </article>
+        </div>
+      )}
+
+      {hopeless && (
+        <div className="overlay">
+          <article className="result">
+            <p>你失败了</p>
+            <h2>无法再筹钱</h2>
+            <p>就算卖掉全部房屋、抵押全部地产，也付不起 ${state.debt.amount}（{state.debt.reason}）。还没开始抵押也一样。</p>
+            <p>可以打开开挂，拒绝这笔付款，避免破产。</p>
+            <div className="row-actions center-row">
+              <button type="button" className="btn-go" onClick={avoidBankruptcy}>{cheat ? '用开挂免掉这笔' : '打开开挂，避免破产'}</button>
+              <button type="button" className="danger" onClick={() => dispatch({ type: 'BANKRUPT' })}>确认破产</button>
+            </div>
           </article>
         </div>
       )}
@@ -395,7 +409,7 @@ function Stage({ state, humanTurn, percent, bidText, setBidText, cheat, dispatch
         {cheat ? (
           <p className="hint">开挂已打开，这笔可以不付。</p>
         ) : !canSettleDebt(state, 0, state.debt.amount) ? (
-          <p className="hint">{rentStillBuilt(state) ? '打开开挂后，可以直接拒绝这笔付款。' : '就算卖光房子、抵押全部地产，也付不起这笔钱。'}</p>
+          <p className="hint">就算卖光房子、抵押全部地产，也付不起这笔钱。</p>
         ) : (
           <p className="hint">在右侧卖掉房屋或抵押地产。点格子可以操作。</p>
         )}
@@ -411,12 +425,6 @@ function rentDebtTile(state) {
   const reason = state.debt?.reason || ''
   if (!reason.endsWith('租金')) return null
   return TILES.find((tile) => tile.name === reason.slice(0, -2)) || null
-}
-
-function rentStillBuilt(state) {
-  const tile = rentDebtTile(state)
-  if (!tile) return false
-  return (state.own[tile.id]?.houses || 0) > 0
 }
 
 function pausedLabel(state) {
