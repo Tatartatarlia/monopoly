@@ -295,21 +295,21 @@ function BuildBoard({ state, myTurn, canAct, cheat, dispatch }) {
   const rows = COLOR_GROUPS.map((group) => {
     const ids = GROUPS[group]
     const owned = ids.filter((id) => state.own[id].owner === 0).length
-    const houses = ids.some((id) => state.own[id].houses > 0)
+    const held = ids.some((id) => state.own[id].owner != null)
     return {
       group,
       ids,
       owned,
-      houses,
+      held,
       ready: monopolyReady(state, 0, group),
       cost: houseCost(TILES[ids[0]]),
       sellLead: ids.find((id) => canSell(state, 0, id)),
     }
-  }).filter((row) => row.owned > 0 || row.houses)
+  }).filter((row) => row.held)
   const anyBuild = rows.some((row) => row.ids.some((id) => canBuild(state, 0, id)))
 
   if (rows.length === 0) {
-    return <p className="muted">目前还没有房屋。买到街道后，这里会一直显示每块地的房子。</p>
+    return <p className="muted">还没有人买到街道。某种颜色只要有人买过一块，这里就会显示整组。</p>
   }
   return (
     <div className="build-list">
