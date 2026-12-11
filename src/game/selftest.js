@@ -418,6 +418,32 @@ function checkAiBuildAndTrade() {
   assert(state.players[2].money > 1500, 'seller was paid')
 }
 
+function checkAiUnmortgage() {
+  let state = createGame()
+  state = structuredClone(state)
+  state.current = 1
+  state.phase = 'roll'
+  state.players[1].money = 400
+  state.own[1] = { owner: 1, houses: 0, mortgaged: false }
+  state.own[3] = { owner: 1, houses: 0, mortgaged: true }
+  const choice = decide(state)
+  assert(choice.type === 'UNMORTGAGE' && choice.tileId === 3, 'redeems the lot that finishes the set')
+  state = reduce(state, choice)
+  assert(!state.own[3].mortgaged && state.players[1].money === 400 - 33, `paid interest ${state.players[1].money}`)
+
+  state.players[1].money = 100
+  state.own[3].mortgaged = true
+  assert(decide(state).type === 'ROLL', 'keeps the mortgage when cash is tight')
+
+  let lone = createGame()
+  lone = structuredClone(lone)
+  lone.current = 1
+  lone.phase = 'roll'
+  lone.players[1].money = 600
+  lone.own[5] = { owner: 1, houses: 0, mortgaged: true }
+  assert(decide(lone).type === 'UNMORTGAGE' && decide(lone).tileId === 5, 'redeems a railroad once cash is comfortable')
+}
+
 function checkAutoDeclineOffer() {
   setAutoDeclineOffers(true)
   try {
@@ -491,6 +517,7 @@ checkHopelessDebt()
 checkMortgageAfterSell()
 checkEvenSellKeepsUpgrade()
 checkAiBuildAndTrade()
+checkAiUnmortgage()
 checkAutoDeclineOffer()
 simulate()
 simulate()

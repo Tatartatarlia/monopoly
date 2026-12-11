@@ -1,5 +1,5 @@
-import { GROUPS, TILES, houseCost } from './data.js'
-import { canBuild, canMortgage, canSell, groupHasBuildings, monopolyReady, netWorth, stuckHotelId, taxPercent } from './rules.js'
+import { GROUPS, TILES, houseCost, unmortgageCost } from './data.js'
+import { canBuild, canMortgage, canSell, canUnmortgage, groupHasBuildings, monopolyReady, netWorth, stuckHotelId, taxPercent } from './rules.js'
 
 export function actorIndex(state) {
   if (state.phase === 'offer' && state.offer) return state.offer.to
@@ -131,6 +131,35 @@ export function pickMortgage(state, playerIndex) {
     if (tile.group && monopolyReady(state, playerIndex, tile.group)) score += 1200
     else if (tile.group && ownedInGroup(state, playerIndex, tile.group) === GROUPS[tile.group].length - 1) score += 380
     if (score < bestScore) {
+      best = id
+      bestScore = score
+    }
+  }
+  return best
+}
+
+export function pickUnmortgage(state, playerIndex) {
+  const player = state.players[playerIndex]
+  let best = null
+  let bestScore = 0
+  for (let id = 0; id < 40; id += 1) {
+    if (!canUnmortgage(state, playerIndex, id)) continue
+    const tile = TILES[id]
+    const after = player.money - unmortgageCost(tile)
+    let score = 0
+    if (tile.type === 'property') {
+      const ids = GROUPS[tile.group]
+      const owned = ids.filter((gid) => state.own[gid].owner === playerIndex).length
+      const mortgaged = ids.filter((gid) => state.own[gid].owner === playerIndex && state.own[gid].mortgaged).length
+      if (owned === ids.length && after >= 120) score = mortgaged === 1 ? 1000 : 700
+      else if (after >= 350) score = 200
+    } else if (tile.type === 'rail' && after >= 200) {
+      const live = GROUPS.rail.filter((gid) => state.own[gid].owner === playerIndex && (gid === id || !state.own[gid].mortgaged)).length
+      score = 300 + live * 40
+    } else if (tile.type === 'util' && after >= 250) {
+      score = 180
+    }
+    if (score > bestScore) {
       best = id
       bestScore = score
     }
@@ -364,6 +393,8 @@ function auctionAction(state) {
 export function decide(state, options = {}) {
   const phase = state.phase
   if (phase === 'roll' || phase === 'manage' || phase === 'jail') {
+    const lift = state.players[state.current].isHuman ? null : pickUnmortgage(state, state.current)
+    if (lift != null) return { type: 'UNMORTGAGE', tileId: lift }
     if (!options.cheat && pickBuild(state, state.current) != null) return { type: 'BUILD_BATCH' }
     if (!state.tradeAsked && !state.players[state.current].isHuman) {
       const trade = proposeTrade(state, state.current)
