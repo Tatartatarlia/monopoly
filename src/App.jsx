@@ -4,7 +4,7 @@ import Die from './components/Dice.jsx'
 import Panel from './components/Panel.jsx'
 import { actorIndex, decide, describeOffer } from './game/ai.js'
 import { TILES, cardById, houseCost } from './game/data.js'
-import { createGame, reduce, setCheatMode } from './game/engine.js'
+import { createGame, reduce, setAutoDeclineOffers, setCheatMode } from './game/engine.js'
 import { canBuild, canSettleDebt, stuckHotelId, taxPercent } from './game/rules.js'
 import { loadGame, saveGame } from './game/storage.js'
 import './App.css'
@@ -24,12 +24,14 @@ export default function App() {
   const [pace, setPace] = useState(() => localStorage.getItem('monopoly.pace') || 'normal')
   const [paused, setPaused] = useState(false)
   const [cheat, setCheat] = useState(() => localStorage.getItem('monopoly.cheat') === '1')
+  const [autoDecline, setAutoDecline] = useState(() => localStorage.getItem('monopoly.autoDecline') === '1')
   const [ask, setAsk] = useState(null)
   const [bidText, setBidText] = useState('')
   const paceRef = useRef(1)
   const logRef = useRef(null)
   paceRef.current = pace === 'fast' ? 0.28 : 1
   setCheatMode(cheat)
+  setAutoDeclineOffers(autoDecline)
 
   const dispatch = useCallback((action) => {
     setState((prev) => {
@@ -51,6 +53,16 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('monopoly.cheat', cheat ? '1' : '0')
   }, [cheat])
+
+  useEffect(() => {
+    localStorage.setItem('monopoly.autoDecline', autoDecline ? '1' : '0')
+  }, [autoDecline])
+
+  useEffect(() => {
+    if (!autoDecline || state.phase !== 'offer' || state.offer?.to !== 0) return undefined
+    dispatch({ type: 'OFFER_DECLINE' })
+    return undefined
+  }, [autoDecline, state, dispatch])
 
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
@@ -194,7 +206,7 @@ export default function App() {
           />
           <p className="bank-stock">银行房屋 {state.housesLeft} · 旅馆 {state.hotelsLeft}</p>
         </Board>
-        <Panel state={state} selected={selected} dispatch={dispatch} logRef={logRef} cheat={cheat} />
+        <Panel state={state} selected={selected} dispatch={dispatch} logRef={logRef} cheat={cheat} autoDecline={autoDecline} setAutoDecline={setAutoDecline} />
       </div>
 
       {state.phase === 'offer' && state.offer && (

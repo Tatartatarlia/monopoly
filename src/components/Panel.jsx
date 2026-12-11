@@ -37,7 +37,7 @@ function moneyInput(value, onChange, max) {
   )
 }
 
-export default function Panel({ state, selected, dispatch, logRef, cheat }) {
+export default function Panel({ state, selected, dispatch, logRef, cheat, autoDecline, setAutoDecline }) {
   const [to, setTo] = useState(1)
   const [give, setGive] = useState([])
   const [take, setTake] = useState([])
@@ -182,7 +182,11 @@ export default function Panel({ state, selected, dispatch, logRef, cheat }) {
 
       <section className="trade">
         <h2>交易</h2>
-        {!tradeOpen && <p className="muted">轮到你行动，或你需要筹钱时，可以提议交易。电脑只差一块地就能凑齐同色时，也会来找你，弹窗里可以拒绝。同色组上有房子时要先卖掉，才能把地产拿出来换。</p>}
+        <label className="check auto-decline">
+          <input type="checkbox" checked={autoDecline} onChange={(event) => setAutoDecline(event.target.checked)} />
+          自动拒绝电脑向你发起的交易
+        </label>
+        {!tradeOpen && <p className="muted">轮到你行动，或你需要筹钱时，可以提议交易。电脑只差一块地就能凑齐同色时，也会来找你。{autoDecline ? '自动拒绝已打开，这些提议不会弹窗。' : '弹窗里可以拒绝。'}同色组上有房子时要先卖掉，才能把地产拿出来换。</p>}
         {tradeOpen && (
           <>
             <label className="field">
@@ -244,7 +248,7 @@ export default function Panel({ state, selected, dispatch, logRef, cheat }) {
           <li>双骰可以再动一次；连续三次双骰直接进监狱。</li>
           <li>无主地产可按标价购买。现金不够时，可以先卖房或抵押已有地产再买。不买就拍卖。</li>
           <li>凑齐同色且都未抵押时，空地租金翻倍。建房要均匀，四栋房屋再升旅馆。同色都在同一级时，出售会整组降一级。电脑凑齐后会盖房，并留下大约 $160。</li>
-          <li>电脑只差一块同色地时会主动提议交易。向你提议时可以拒绝。</li>
+          <li>电脑只差一块同色地时会主动提议交易。向你提议时可以拒绝，也可以在交易栏设成自动拒绝。</li>
           <li>铁路按拥有数量收 $25/$50/$100/$200。公用事业按骰点 4 倍或 10 倍。</li>
           <li>抵押获得半价，赎回再付 10% 利息。抵押后不收租，也不能在该组建房。</li>
           <li>所得税可选 $200，或总资产的 10%。奢侈税 $100。</li>

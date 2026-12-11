@@ -353,6 +353,7 @@ button.cheat-on {
 
 .wide { width: 100%; margin-top: 8px; }
 .field, .check { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 4px 0; }
+.check.auto-decline { margin: 8px 0 10px; }
 .trade-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .trade-cols h3 { font-size: 14px; }
 

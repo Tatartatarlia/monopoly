@@ -1,6 +1,6 @@
 import { CHANCE, CHEST, GROUPS, TILES } from './data.js'
 import { decide } from './ai.js'
-import { createGame, reduce, setCheatMode, setRng } from './engine.js'
+import { createGame, reduce, setAutoDeclineOffers, setCheatMode, setRng } from './engine.js'
 import { loadGame, saveGame } from './storage.js'
 
 function assert(condition, message) {
@@ -418,6 +418,26 @@ function checkAiBuildAndTrade() {
   assert(state.players[2].money > 1500, 'seller was paid')
 }
 
+function checkAutoDeclineOffer() {
+  setAutoDeclineOffers(true)
+  try {
+    let state = createGame()
+    state = structuredClone(state)
+    state.current = 1
+    state.players[1].money = 800
+    state.own[1] = { owner: 1, houses: 0, mortgaged: false }
+    state.own[3] = { owner: 0, houses: 0, mortgaged: false }
+    state = reduce(state, decide(state))
+    assert(state.phase === 'roll' && state.offer == null && state.own[3].owner === 0, 'auto declined')
+    assert(state.players[0].money === 1500, 'no cash moved')
+    const last = state.log[state.log.length - 1].message
+    assert(last.startsWith('自动拒绝'), last)
+    assert(decide(state).type === 'ROLL', 'does not ask again immediately')
+  } finally {
+    setAutoDeclineOffers(false)
+  }
+}
+
 function simulate() {
   setRng(Math.random)
   let state = createGame()
@@ -471,6 +491,7 @@ checkHopelessDebt()
 checkMortgageAfterSell()
 checkEvenSellKeepsUpgrade()
 checkAiBuildAndTrade()
+checkAutoDeclineOffer()
 simulate()
 simulate()
 console.log('selftest ok')

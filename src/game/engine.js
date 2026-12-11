@@ -27,6 +27,7 @@ import {
 
 let rng = Math.random
 let cheatMode = false
+let autoDeclineOffers = false
 
 export function setRng(next) {
   rng = next || Math.random
@@ -34,6 +35,10 @@ export function setRng(next) {
 
 export function setCheatMode(on) {
   cheatMode = !!on
+}
+
+export function setAutoDeclineOffers(on) {
+  autoDeclineOffers = !!on
 }
 
 function rollD6() {
@@ -1044,6 +1049,11 @@ function doOffer(state, trade) {
     return next
   }
   if (next.players[proposal.to].isHuman) {
+    if (autoDeclineOffers) {
+      blockOffer(next, proposal.from, proposal.takeProps)
+      log(next, `自动拒绝：${describeOffer(proposal, next)}`)
+      return next
+    }
     next.offer = proposal
     next.offerReturn = state.phase
     next.phase = 'offer'
