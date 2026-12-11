@@ -26,9 +26,14 @@ import {
 } from './rules.js'
 
 let rng = Math.random
+let cheatMode = false
 
 export function setRng(next) {
   rng = next || Math.random
+}
+
+export function setCheatMode(on) {
+  cheatMode = !!on
 }
 
 function rollD6() {
@@ -179,10 +184,15 @@ function endTurn(state) {
   log(state, `轮到 ${nextPlayer.name}`)
 }
 
+function holdHumanPayment(debtor) {
+  return cheatMode && debtor === 0
+}
+
 function pay(state, debtor, amount, creditor, reason, thenPhase) {
   if (amount <= 0) return false
   const player = state.players[debtor]
-  if (player.money >= amount) {
+  const held = holdHumanPayment(debtor)
+  if (player.money >= amount && !held) {
     player.money -= amount
     credit(state, creditor, amount, debtor)
     log(state, `${player.name} 向${creditorName(state, creditor)}支付 $${amount}（${reason}）`)
@@ -191,7 +201,9 @@ function pay(state, debtor, amount, creditor, reason, thenPhase) {
   state.debt = { debtor, amount, creditor, reason }
   state.afterDebt = thenPhase
   state.phase = 'debt'
-  log(state, `${player.name} 付不起 $${amount}（${reason}），需要先筹钱`)
+  log(state, held
+    ? `${player.name} 可以拒绝支付 $${amount}（${reason}）`
+    : `${player.name} 付不起 $${amount}（${reason}），需要先筹钱`)
   return true
 }
 
@@ -212,7 +224,7 @@ function clearDebtAndContinue(state) {
     player.jailTurns = 0
     state.doublesCount = 0
     state.phase = 'roll'
-    log(state, `${player.name} 缴清罚款，可以掷骰`)
+    log(state, `${player.name} 离开监狱，可以掷骰`)
     return
   }
   if (then === 'jail-forced-move') {
@@ -231,8 +243,9 @@ function clearDebtAndContinue(state) {
   state.phase = 'manage'
 }
 
-function maybeAutoPay(state) {
+function maybeAutoPay(state, force) {
   if (state.phase !== 'debt' || !state.debt) return
+  if (!force && holdHumanPayment(state.debt.debtor)) return
   const debt = state.debt
   const player = state.players[debt.debtor]
   if (player.money < debt.amount) return
@@ -396,7 +409,7 @@ function applyCard(state, card, deck) {
   if (card.type === 'payEach') {
     const others = solventIndexes(state, playerIndex)
     const total = card.amount * others.length
-    if (player.money >= total) {
+    if (player.money >= total && !holdHumanPayment(playerIndex)) {
       player.money -= total
       others.forEach((index) => {
         state.players[index].money += card.amount
@@ -414,7 +427,7 @@ function applyCard(state, card, deck) {
     const queue = []
     state.players.forEach((other, index) => {
       if (index === playerIndex || other.bankrupt) return
-      if (other.money >= card.amount) {
+      if (other.money >= card.amount && !holdHumanPayment(index)) {
         other.money -= card.amount
         player.money += card.amount
       } else {
@@ -675,6 +688,13 @@ function doConfirmCard(state) {
 
 function doTax(state, mode) {
   if (state.phase !== 'tax') return state
+  if (mode === 'refuse') {
+    if (!cheatMode || state.current !== 0) return state
+    const next = structuredClone(state)
+    log(next, '你拒绝支付所得税')
+    next.phase = 'manage'
+    return next
+  }
   const next = structuredClone(state)
   const amount = mode === 'percent' ? taxPercent(next, next.current) : 200
   log(next, `${next.players[next.current].name} 选择${mode === 'percent' ? `按总资产 10% 缴纳 $${amount}` : '缴纳固定 $200'}`)
@@ -744,17 +764,13 @@ function doJailRoll(state) {
     log(next, `${player.name} 第三次仍不是双骰，必须支付 $50 再移动`)
     next.pendingMove = { steps: dieOne + dieTwo, jail: false, special: null }
     next.doublesCount = 0
-    if (player.money >= 50) {
-      player.money -= 50
+    const stopped = pay(next, next.current, 50, 'bank', '出狱罚款 $50', 'jail-forced-move')
+    if (!stopped) {
       player.inJail = false
       player.jailTurns = 0
       next.phase = 'moving'
       next.moveId += 1
-      return next
     }
-    next.debt = { debtor: next.current, amount: 50, creditor: 'bank', reason: '出狱罚款 $50' }
-    next.afterDebt = 'jail-forced-move'
-    next.phase = 'debt'
     return next
   }
   player.jailTurns += 1
@@ -867,7 +883,7 @@ function doResolveDebt(state) {
   if (state.phase !== 'debt' || !state.debt) return state
   if (state.players[state.debt.debtor].money < state.debt.amount) return state
   const next = structuredClone(state)
-  maybeAutoPay(next)
+  maybeAutoPay(next, true)
   return next
 }
 
@@ -1156,6 +1172,17 @@ function doDemolish(state, tileId) {
   return next
 }
 
+function doRefusePay(state) {
+  if (!cheatMode || state.phase !== 'debt' || state.debt?.debtor !== 0) return state
+  const next = structuredClone(state)
+  const amount = next.debt.amount
+  const reason = next.debt.reason
+  next.rentCharge = null
+  log(next, `你拒绝支付 $${amount}（${reason}）`)
+  clearDebtAndContinue(next)
+  return next
+}
+
 function doWaiveRent(state, tileId) {
   const tile = TILES[tileId]
   if (!tile) return state
@@ -1216,6 +1243,8 @@ export function reduce(state, action) {
       return doDemolish(state, action.tileId)
     case 'WAIVE_RENT':
       return doWaiveRent(state, action.tileId)
+    case 'REFUSE_PAY':
+      return doRefusePay(state)
     case 'SELL':
       return doSell(state, action.tileId)
     case 'MORTGAGE':

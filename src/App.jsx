@@ -4,7 +4,7 @@ import Die from './components/Dice.jsx'
 import Panel from './components/Panel.jsx'
 import { actorIndex, decide, describeOffer } from './game/ai.js'
 import { TILES, cardById, houseCost } from './game/data.js'
-import { createGame, reduce } from './game/engine.js'
+import { createGame, reduce, setCheatMode } from './game/engine.js'
 import { canBuild, canSettleDebt, stuckHotelId, taxPercent } from './game/rules.js'
 import { loadGame, saveGame } from './game/storage.js'
 import './App.css'
@@ -29,6 +29,7 @@ export default function App() {
   const paceRef = useRef(1)
   const logRef = useRef(null)
   paceRef.current = pace === 'fast' ? 0.28 : 1
+  setCheatMode(cheat)
 
   const dispatch = useCallback((action) => {
     setState((prev) => {
@@ -97,12 +98,13 @@ export default function App() {
   }, [state.moveId, state.phase, dispatch])
 
   useEffect(() => {
+    if (cheat) return undefined
     if (state.phase !== 'debt' || state.debt?.debtor !== 0) return undefined
     if (canSettleDebt(state, 0, state.debt.amount)) return undefined
     if (rentStillBuilt(state)) return undefined
     dispatch({ type: 'BANKRUPT' })
     return undefined
-  }, [state, dispatch])
+  }, [state, cheat, dispatch])
 
   useEffect(() => {
     if (!cheat || state.phase !== 'debt' || state.debt?.debtor !== 0) return undefined
@@ -168,7 +170,7 @@ export default function App() {
           <button type="button" className="danger" disabled={state.phase === 'gameover'} onClick={() => setAsk('end')}>结束本局</button>
         </div>
       </header>
-      <p className="save-note">进度写在这台浏览器的 localStorage 里，刷新页面会从当前回合继续。{paused ? '电脑已暂停。' : ''}{cheat ? '开挂已打开：电脑不会盖房，建房栏可以拆掉它们的房子。' : ''}</p>
+      <p className="save-note">进度写在这台浏览器的 localStorage 里，刷新页面会从当前回合继续。{paused ? '电脑已暂停。' : ''}{cheat ? '开挂已打开：电脑不会盖房，可以拆掉它们的房子，你也可以拒绝任何一笔要付的钱。' : ''}</p>
       <div className="layout">
         <Board state={state} ghost={ghost} selected={selected} onSelect={setSelected}>
           <div className="brand">
@@ -333,6 +335,7 @@ function Stage({ state, humanTurn, percent, bidText, setBidText, cheat, dispatch
         <div className="row-actions center-row">
           <button type="button" className="btn-go" onClick={() => dispatch({ type: 'TAX', mode: 'fixed' })}>支付 $200</button>
           <button type="button" onClick={() => dispatch({ type: 'TAX', mode: 'percent' })}>支付 10%（${percent}）</button>
+          {cheat && <button type="button" onClick={() => dispatch({ type: 'TAX', mode: 'refuse' })}>这笔税不付</button>}
         </div>
       </div>
     )
@@ -373,14 +376,14 @@ function Stage({ state, humanTurn, percent, bidText, setBidText, cheat, dispatch
     const hotel = stuckHotelId(state, 0)
     return (
       <div className="stage">
-        <p className="hint">你还差 ${Math.max(0, state.debt.amount - debtor.money)}，原因：{state.debt.reason}</p>
+        <p className="hint">{debtor.money >= state.debt.amount ? `要付 $${state.debt.amount}` : `你还差 $${state.debt.amount - debtor.money}`}，原因：{state.debt.reason}</p>
         {debtor.money >= state.debt.amount && <button type="button" className="btn-go" onClick={() => dispatch({ type: 'RESOLVE_DEBT' })}>支付 ${state.debt.amount}</button>}
+        {cheat && <button type="button" className="btn-go" onClick={() => dispatch({ type: 'REFUSE_PAY' })}>这笔不付</button>}
         {hotel != null && <button type="button" onClick={() => dispatch({ type: 'FORCE_HOTEL', tileId: hotel })}>银行房屋不足，折价卖掉旅馆</button>}
-        {cheat && rentDebtTile(state) && (
-          <button type="button" className="btn-go" onClick={() => dispatch({ type: 'WAIVE_RENT', tileId: rentDebtTile(state).id })}>这笔租金不付</button>
-        )}
-        {!canSettleDebt(state, 0, state.debt.amount) ? (
-          <p className="hint">{rentStillBuilt(state) ? '打开开挂，拆掉这块地上的房子，这笔租金就不用付。' : '就算卖光房子、抵押全部地产，也付不起这笔钱。'}</p>
+        {cheat ? (
+          <p className="hint">开挂已打开，这笔可以不付。</p>
+        ) : !canSettleDebt(state, 0, state.debt.amount) ? (
+          <p className="hint">{rentStillBuilt(state) ? '打开开挂后，可以直接拒绝这笔付款。' : '就算卖光房子、抵押全部地产，也付不起这笔钱。'}</p>
         ) : (
           <p className="hint">在右侧卖掉房屋或抵押地产。点格子可以操作。</p>
         )}

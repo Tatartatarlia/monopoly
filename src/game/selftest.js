@@ -1,6 +1,6 @@
 import { CHANCE, CHEST, GROUPS, TILES } from './data.js'
 import { decide } from './ai.js'
-import { createGame, reduce, setRng } from './engine.js'
+import { createGame, reduce, setCheatMode, setRng } from './engine.js'
 import { loadGame, saveGame } from './storage.js'
 
 function assert(condition, message) {
@@ -218,6 +218,59 @@ function checkDemolishRewindsRent() {
   assert(stale.phase === 'manage' && stale.debt == null && stale.players[0].money === 20, 'old debt is dropped')
 }
 
+function checkRefusePay() {
+  setCheatMode(true)
+  try {
+    let state = createGame()
+    state = structuredClone(state)
+    state.current = 0
+    state.players[0].money = 1500
+    state.players[1].money = 1500
+    state.own[1] = { owner: 1, houses: 0, mortgaged: false }
+    state.phase = 'moving'
+    state.pendingMove = { steps: 1, jail: false, special: null }
+    state.moveId = 9
+    state.players[0].position = 0
+    state = reduce(state, { type: 'FINISH_MOVE' })
+    assert(state.phase === 'debt' && state.debt.amount === 2, `held rent ${state.debt?.amount}`)
+    assert(state.players[0].money === 1500 && state.players[1].money === 1500, 'rent not taken yet')
+    const paid = reduce(state, { type: 'RESOLVE_DEBT' })
+    assert(paid.players[0].money === 1498 && paid.players[1].money === 1502, 'can still choose to pay')
+    state = reduce(state, { type: 'REFUSE_PAY' })
+    assert(state.phase === 'manage' && state.players[0].money === 1500 && state.players[1].money === 1500, 'refused rent')
+
+    state.phase = 'tax'
+    state = reduce(state, { type: 'TAX', mode: 'refuse' })
+    assert(state.phase === 'manage' && state.players[0].money === 1500, 'refused income tax')
+
+    state.phase = 'moving'
+    state.pendingMove = { steps: 1, jail: false, special: null }
+    state.moveId = 10
+    state.players[0].position = 37
+    state = reduce(state, { type: 'FINISH_MOVE' })
+    assert(state.phase === 'debt' && state.debt.reason === '奢侈税' && state.players[0].money === 1500, 'held luxury tax')
+    state = reduce(state, { type: 'REFUSE_PAY' })
+    assert(state.phase === 'manage' && state.players[0].money === 1500, 'refused luxury tax')
+
+    state.phase = 'card'
+    state.pendingCard = { deck: 'chance', id: 'c12' }
+    state = reduce(state, { type: 'CONFIRM_CARD' })
+    assert(state.phase === 'debt' && state.debt.amount === 15, `held card fee ${state.debt?.amount}`)
+    state = reduce(state, { type: 'REFUSE_PAY' })
+    assert(state.phase === 'manage' && state.players[0].money === 1500, 'refused card fee')
+  } finally {
+    setCheatMode(false)
+  }
+  let owed = createGame()
+  owed = structuredClone(owed)
+  owed.phase = 'debt'
+  owed.current = 0
+  owed.players[0].money = 50
+  owed.debt = { debtor: 0, amount: 100, creditor: 'bank', reason: '测试' }
+  owed.afterDebt = 'manage'
+  assert(reduce(owed, { type: 'REFUSE_PAY' }) === owed, 'refuse needs cheat')
+}
+
 function checkBuildRound() {
   let state = createGame()
   state = structuredClone(state)
@@ -411,6 +464,7 @@ checkTriples()
 checkBankruptAndSave()
 checkCheat()
 checkDemolishRewindsRent()
+checkRefusePay()
 checkBuildRound()
 checkBuyAfterMortgage()
 checkHopelessDebt()
